@@ -37,3 +37,15 @@ pycryptodome==3.23.0
 # To use with Neon, prefix DATABASE_URL with:
 #   postgresql+psycopg://user:pass@host/db?sslmode=require
 psycopg[binary]>=3.3.0
+
+# Redis caching
+django-redis==5.4.0
+redis>=3.0.0
+
+# Celery async tasks & scheduling
+celery==5.5.0
+
+# PDF invoice generation (pure Python)
+reportlab==4.4.1
+chardet>=3.0.4
+

@@ -36,6 +36,9 @@ def contact(request):
         pnumber=request.POST.get("pnumber")
         myquery=Contact(name=name,email=email,desc=desc,phonenumber=pnumber)
         myquery.save()
+        # Notify admin asynchronously (does not block the HTTP response)
+        from ecommerceapp.tasks import send_contact_notification_email
+        send_contact_notification_email.delay(myquery.pk)
         messages.info(request,"we will get back to you soon..")
         return render(request,"contact.html")
 
@@ -119,6 +122,16 @@ def handlerequest(request):
                 post1.amountpaid=b
                 post1.paymentstatus="PAID"
                 post1.save()
+
+            # Fire async tasks: confirmation email + PDF invoice
+            if rid.isdigit():
+                from ecommerceapp.tasks import (
+                    send_order_confirmation_email,
+                    generate_order_invoice_pdf,
+                )
+                send_order_confirmation_email.delay(int(rid))
+                generate_order_invoice_pdf.delay(int(rid))
+
             print("run agede function")
         else:
             print('order was not successful because' + response_dict['RESPMSG'])

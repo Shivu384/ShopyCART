@@ -1,14 +1,11 @@
 """
 ViewSets and API views for the ShopyCart REST API.
 
-Structure:
-  ProductViewSet   — CRUD, public read / admin write
-  OrderViewSet     — user-scoped list + create + retrieve
-  ContactViewSet   — public POST only
-  CartViewSet      — authenticated: get cart, add/remove/update/clear items
-  RegisterView     — public user registration
-  MeView           — authenticated: read / update own profile
-  LogoutView       — blacklist JWT refresh token
+Changes from Phase 1:
+  - ProductViewSet.list()     — Redis cache (5 min TTL, invalidated by signals)
+  - ProductViewSet.retrieve() — Redis cache per product_id
+  - ProductViewSet.categories — NEW: GET /api/v1/products/categories/ (cached 1h)
+  - ContactViewSet.create()   — fires send_contact_notification_email Celery task
 """
 from django.shortcuts import get_object_or_404
 from django.contrib.auth.models import User
@@ -19,9 +16,15 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiResponse
+from drf_spectacular.utils import extend_schema, OpenApiResponse
 
 from ecommerceapp.models import Product, Orders, OrderUpdate, Contact, Cart, CartItem
+from ecommerceapp.cache_utils import (
+    build_product_list_key,
+    build_product_detail_key,
+    get_or_set_cache,
+    get_cached_categories,
+)
 
 from .serializers import (
     ProductSerializer, OrderSerializer, ContactSerializer,
@@ -33,17 +36,18 @@ from .filters import ProductFilter
 
 
 # ---------------------------------------------------------------------------
-# Products
+# Products  (with Redis caching)
 # ---------------------------------------------------------------------------
 
 @extend_schema(tags=['Products'])
 class ProductViewSet(viewsets.ModelViewSet):
     """
-    list:   GET  /api/v1/products/         — public, paginated + filterable
-    detail: GET  /api/v1/products/<id>/    — public
-    create: POST /api/v1/products/         — admin only
-    update: PUT/PATCH /api/v1/products/<id>/ — admin only
-    delete: DELETE    /api/v1/products/<id>/ — admin only
+    list:       GET  /api/v1/products/           — public, cached 5 min
+    detail:     GET  /api/v1/products/<id>/      — public, cached 5 min
+    categories: GET  /api/v1/products/categories/ — public, cached 1 hour
+    create:     POST /api/v1/products/            — admin only
+    update:     PUT/PATCH                         — admin only
+    destroy:    DELETE                            — admin only
     """
 
     queryset           = Product.objects.all().order_by('product_name')
@@ -52,6 +56,64 @@ class ProductViewSet(viewsets.ModelViewSet):
     filterset_class    = ProductFilter
     search_fields      = ['product_name', 'desc']
     ordering_fields    = ['price', 'product_name', 'category']
+
+    def list(self, request, *args, **kwargs):
+        """Return paginated product list — served from Redis when available."""
+        cache_key = build_product_list_key(request.query_params.dict())
+
+        def fetch():
+            qs   = self.filter_queryset(self.get_queryset())
+            page = self.paginate_queryset(qs)
+            if page is not None:
+                serializer = self.get_serializer(page, many=True)
+                return self.get_paginated_response(serializer.data).data
+            return self.get_serializer(qs, many=True).data
+
+        data, is_hit = get_or_set_cache(cache_key, fetch)
+        return Response(data)
+
+    def retrieve(self, request, *args, **kwargs):
+        """Return a single product — served from Redis when available."""
+        # get_object() handles 404 and permission check before we touch the cache
+        instance  = self.get_object()
+        cache_key = build_product_detail_key(instance.pk)
+
+        def fetch():
+            return self.get_serializer(instance).data
+
+        data, is_hit = get_or_set_cache(cache_key, fetch)
+        return Response(data)
+
+    @extend_schema(
+        summary='List distinct categories and subcategories',
+        responses={200: {'type': 'object', 'additionalProperties': {'type': 'array', 'items': {'type': 'string'}}}},
+    )
+    @action(detail=False, methods=['get'], url_path='categories')
+    def categories(self, request):
+        """
+        GET /api/v1/products/categories/
+        Returns {category: [subcategory, ...]} — cached for 1 hour.
+        Invalidated whenever a product is saved or deleted (via signals).
+        """
+        def fetch():
+            rows = (
+                Product.objects
+                .values('category', 'subcategory')
+                .distinct()
+                .order_by('category', 'subcategory')
+            )
+            result: dict[str, list] = {}
+            for row in rows:
+                cat = row['category']
+                sub = row['subcategory']
+                if cat not in result:
+                    result[cat] = []
+                if sub and sub not in result[cat]:
+                    result[cat].append(sub)
+            return result
+
+        data = get_cached_categories(fetch)
+        return Response(data)
 
 
 # ---------------------------------------------------------------------------
@@ -81,12 +143,14 @@ class OrderViewSet(
         return Orders.objects.filter(email=user.email)
 
     def perform_create(self, serializer):
-        """Lock email to the authenticated user; create initial OrderUpdate."""
+        """Lock email to authenticated user and create initial status entry."""
         order = serializer.save(email=self.request.user.email)
         OrderUpdate.objects.create(
             order_id=order.order_id,
             update_desc='Order placed successfully.',
         )
+        # Note: order confirmation email is sent when Paytm confirms payment
+        # (in ecommerceapp.views.handlerequest), not at order creation.
 
 
 # ---------------------------------------------------------------------------
@@ -95,12 +159,21 @@ class OrderViewSet(
 
 @extend_schema(tags=['Contact'])
 class ContactViewSet(viewsets.GenericViewSet, mixins.CreateModelMixin):
-    """
-    create: POST /api/v1/contact/  — public, no auth required
-    """
+    """POST /api/v1/contact/ — public, fires async admin notification email."""
 
     serializer_class   = ContactSerializer
     permission_classes = [AllowAny]
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        contact = serializer.save()
+
+        # Fire-and-forget: notify admin asynchronously (does not block response)
+        from ecommerceapp.tasks import send_contact_notification_email
+        send_contact_notification_email.delay(contact.pk)
+
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
 # ---------------------------------------------------------------------------
@@ -110,19 +183,17 @@ class ContactViewSet(viewsets.GenericViewSet, mixins.CreateModelMixin):
 @extend_schema(tags=['Cart'])
 class CartViewSet(viewsets.GenericViewSet):
     """
-    User-linked cart — one cart per authenticated user, created on first access.
+    User-linked cart — one per authenticated user, created on first access.
 
-    list:              GET    /api/v1/cart/                — view cart
-    add_item:          POST   /api/v1/cart/add/            — add or increment a product
-    remove_item:       DELETE /api/v1/cart/<item_id>/remove/ — remove one line item
-    update_item:       PATCH  /api/v1/cart/<item_id>/update/ — set quantity for a line item
-    clear:             DELETE /api/v1/cart/clear/          — empty the entire cart
+    list:        GET    /api/v1/cart/
+    add_item:    POST   /api/v1/cart/add/
+    remove_item: DELETE /api/v1/cart/<item_id>/remove/
+    update_item: PATCH  /api/v1/cart/<item_id>/update/
+    clear:       DELETE /api/v1/cart/clear/
     """
 
     serializer_class   = CartSerializer
     permission_classes = [IsAuthenticated]
-
-    # ── helpers ──────────────────────────────────────────────────────────────
 
     def _get_cart(self):
         cart, _ = Cart.objects.get_or_create(user=self.request.user)
@@ -131,33 +202,24 @@ class CartViewSet(viewsets.GenericViewSet):
     def _cart_response(self, cart, status_code=status.HTTP_200_OK):
         return Response(CartSerializer(cart).data, status=status_code)
 
-    # ── endpoints ────────────────────────────────────────────────────────────
-
-    @extend_schema(
-        summary='Get cart',
-        responses={200: CartSerializer},
-    )
+    @extend_schema(summary='Get cart', responses={200: CartSerializer})
     def list(self, request):
-        """Return the current user's cart (creates one if it doesn't exist)."""
         return self._cart_response(self._get_cart())
 
     @extend_schema(
         summary='Add item to cart',
-        request={
-            'application/json': {
-                'type': 'object',
-                'properties': {
-                    'product_id': {'type': 'integer'},
-                    'quantity':   {'type': 'integer', 'default': 1},
-                },
-                'required': ['product_id'],
-            }
-        },
+        request={'application/json': {
+            'type': 'object',
+            'properties': {
+                'product_id': {'type': 'integer'},
+                'quantity':   {'type': 'integer', 'default': 1},
+            },
+            'required': ['product_id'],
+        }},
         responses={200: CartSerializer},
     )
     @action(detail=False, methods=['post'], url_path='add')
     def add_item(self, request):
-        """Add a product to the cart, or increment quantity if already present."""
         product_id = request.data.get('product_id')
         quantity   = int(request.data.get('quantity', 1))
 
@@ -170,58 +232,40 @@ class CartViewSet(viewsets.GenericViewSet):
         cart    = self._get_cart()
 
         item, created = CartItem.objects.get_or_create(cart=cart, product=product)
-        if not created:
-            item.quantity += quantity
-        else:
-            item.quantity = quantity
+        item.quantity = quantity if created else item.quantity + quantity
         item.save()
+        return self._cart_response(cart)
 
-        return self._cart_response(cart, status.HTTP_200_OK)
-
-    @extend_schema(
-        summary='Remove item from cart',
-        responses={200: CartSerializer},
-    )
+    @extend_schema(summary='Remove item from cart', responses={200: CartSerializer})
     @action(detail=True, methods=['delete'], url_path='remove')
     def remove_item(self, request, pk=None):
-        """Remove a single CartItem by its ID."""
         cart = self._get_cart()
-        item = get_object_or_404(CartItem, pk=pk, cart=cart)
-        item.delete()
+        get_object_or_404(CartItem, pk=pk, cart=cart).delete()
         return self._cart_response(cart)
 
     @extend_schema(
         summary='Update item quantity',
-        request={
-            'application/json': {
-                'type': 'object',
-                'properties': {'quantity': {'type': 'integer'}},
-                'required': ['quantity'],
-            }
-        },
+        request={'application/json': {
+            'type': 'object',
+            'properties': {'quantity': {'type': 'integer'}},
+            'required': ['quantity'],
+        }},
         responses={200: CartSerializer},
     )
     @action(detail=True, methods=['patch'], url_path='update')
     def update_item(self, request, pk=None):
-        """Set an exact quantity for a CartItem."""
         cart     = self._get_cart()
         item     = get_object_or_404(CartItem, pk=pk, cart=cart)
         quantity = int(request.data.get('quantity', item.quantity))
-
         if quantity < 1:
             return Response({'error': 'Quantity must be at least 1.'}, status=status.HTTP_400_BAD_REQUEST)
-
         item.quantity = quantity
         item.save()
         return self._cart_response(cart)
 
-    @extend_schema(
-        summary='Clear cart',
-        responses={200: OpenApiResponse(description='Cart cleared.')},
-    )
+    @extend_schema(summary='Clear cart', responses={200: OpenApiResponse(description='Cart cleared.')})
     @action(detail=False, methods=['delete'], url_path='clear')
     def clear(self, request):
-        """Delete all items in the user's cart."""
         self._get_cart().items.all().delete()
         return Response({'message': 'Cart cleared.'}, status=status.HTTP_200_OK)
 
@@ -232,11 +276,7 @@ class CartViewSet(viewsets.GenericViewSet):
 
 @extend_schema(tags=['Auth'])
 class RegisterView(generics.CreateAPIView):
-    """
-    POST /api/v1/auth/register/
-    Public — create a new user account.
-    Returns the created user (no token — call /auth/login/ to get tokens).
-    """
+    """POST /api/v1/auth/register/ — public user registration."""
     serializer_class   = RegisterSerializer
     permission_classes = [AllowAny]
 
@@ -245,20 +285,14 @@ class RegisterView(generics.CreateAPIView):
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
         return Response(
-            {
-                'message': 'Account created successfully. Please log in.',
-                'user': UserSerializer(user).data,
-            },
+            {'message': 'Account created successfully. Please log in.', 'user': UserSerializer(user).data},
             status=status.HTTP_201_CREATED,
         )
 
 
 @extend_schema(tags=['Auth'])
 class MeView(generics.RetrieveUpdateAPIView):
-    """
-    GET   /api/v1/auth/me/  — return own profile
-    PATCH /api/v1/auth/me/  — update first_name, last_name, email
-    """
+    """GET/PATCH /api/v1/auth/me/ — read or update own profile."""
     serializer_class   = UserSerializer
     permission_classes = [IsAuthenticated]
 
@@ -268,21 +302,15 @@ class MeView(generics.RetrieveUpdateAPIView):
 
 @extend_schema(tags=['Auth'])
 class LogoutView(generics.GenericAPIView):
-    """
-    POST /api/v1/auth/logout/
-    Blacklists the provided refresh token, effectively logging the user out.
-    Body: { "refresh": "<refresh_token>" }
-    """
+    """POST /api/v1/auth/logout/ — blacklist JWT refresh token."""
     permission_classes = [IsAuthenticated]
 
     @extend_schema(
-        request={
-            'application/json': {
-                'type': 'object',
-                'properties': {'refresh': {'type': 'string'}},
-                'required': ['refresh'],
-            }
-        },
+        request={'application/json': {
+            'type': 'object',
+            'properties': {'refresh': {'type': 'string'}},
+            'required': ['refresh'],
+        }},
         responses={200: OpenApiResponse(description='Logged out successfully.')},
     )
     def post(self, request):

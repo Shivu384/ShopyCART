@@ -1,0 +1,96 @@
+# =============================================================================
+# docker-compose.yml — ShopyCart backend development stack
+#
+# Services:
+#   redis         — local Redis for caching + Celery broker (dev only)
+#   web           — Django development server
+#   celery_worker — Celery worker (processes async tasks)
+#   celery_beat   — Celery beat scheduler (runs periodic tasks)
+#
+# Usage:
+#   docker-compose up                  # start everything
+#   docker-compose up celery_worker    # start only the worker
+#   docker-compose logs -f celery_worker  # watch task execution
+#
+# Production note:
+#   Replace the redis service with Upstash (set REDIS_URL in .env).
+#   Use gunicorn instead of runserver for the web service.
+# =============================================================================
+
+version: '3.9'
+
+services:
+
+  # ── Local Redis (dev only; replace with Upstash in production) ─────────────
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test:     ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout:  5s
+      retries:  5
+
+  # ── Django development server ───────────────────────────────────────────────
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: python manage.py runserver 0.0.0.0:8000
+    volumes:
+      - .:/app
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      # Override REDIS_URL to point at the redis service (not Upstash)
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  # ── Celery worker — processes async tasks ──────────────────────────────────
+  celery_worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: >
+      celery -A ecommerce worker
+        --loglevel=info
+        --concurrency=2
+        -Q celery
+    volumes:
+      - .:/app
+      - media_vol:/app/media       # shared volume so PDF invoices are accessible
+    env_file:
+      - .env
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  # ── Celery beat — runs scheduled tasks (flag_abandoned_orders daily) ───────
+  celery_beat:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: >
+      celery -A ecommerce beat
+        --loglevel=info
+        --scheduler celery.beat:PersistentScheduler
+        --schedule=/tmp/celerybeat-schedule
+    volumes:
+      - .:/app
+    env_file:
+      - .env
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  media_vol:
