@@ -1,0 +1,37 @@
+# =============================================================================
+# backend/requirements.txt
+# Pinned production dependencies for the Django backend.
+#
+# Install:
+#   cd _E-COMMERCE_          (repo root)
+#   .\venv\Scripts\Activate.ps1
+#   pip install -r backend/requirements.txt
+#
+# Note: psycopg2-binary requires PostgreSQL client libraries.
+#   Local dev uses SQLite (no extra install needed).
+#   Uncomment psycopg2-binary only when targeting a Postgres DB.
+# =============================================================================
+
+# Django core
+Django==5.1.6
+asgiref==3.12.1
+sqlparse==0.5.5
+tzdata==2026.3
+
+# Environment / secrets management
+django-environ==0.11.2
+
+# Django REST Framework (API layer for Next.js frontend)
+djangorestframework==3.16.0
+
+# CORS headers (allow Next.js frontend to call Django API)
+django-cors-headers==4.6.0
+
+# Image handling (required for Product.image ImageField)
+pillow==12.3.0
+
+# Paytm payment gateway (bundled in /PayTm — uses pycryptodome for checksum)
+pycryptodome==3.23.0
+
+# PostgreSQL adapter — uncomment when switching from SQLite to Postgres
+# psycopg2-binary==2.9.10

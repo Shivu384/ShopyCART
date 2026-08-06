@@ -1,13 +1,14 @@
-from django.shortcuts import render,redirect
-from ecommerceapp.models import Contact,Product,OrderUpdate,Orders
+from django.shortcuts import render, redirect
+from ecommerceapp.models import Contact, Product, OrderUpdate, Orders
 from django.contrib import messages
 from math import ceil
-from ecommerceapp import keys
 from django.conf import settings
-MERCHANT_KEY=keys.MK
 import json
-from django.views.decorators.csrf import  csrf_exempt
+from django.views.decorators.csrf import csrf_exempt
 from PayTm import Checksum
+
+# Paytm credentials sourced from settings (loaded from .env via django-environ)
+MERCHANT_KEY = settings.PAYTM_MK
 
 # Create your views here.
 def index(request):
@@ -74,7 +75,7 @@ def checkout(request):
         oid=str(id)+"ShopyCart"
         param_dict = {
 
-            'MID':keys.MID,
+            'MID': settings.PAYTM_MID,
             'ORDER_ID': oid,
             'TXN_AMOUNT': str(amount),
             'CUST_ID': email,
