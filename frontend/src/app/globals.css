@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+@theme {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  
+  --color-primary: #111111;
+  --color-primary-foreground: #ffffff;
+  
+  --color-accent-dtc: #1B4D3E;
+  --color-accent-dtc-hover: #133a2e;
+  --color-accent-dtc-foreground: #ffffff;
+  
+  --color-border-dtc: #e2dfd5;
+  --color-muted-dtc: #666666;
+  --color-warm-sand: #FAF9F6;
+  --color-card-bg: #ffffff;
+  
+  --font-serif-dtc: var(--font-serif-dtc), Georgia, serif;
+  --font-sans-dtc: var(--font-sans-dtc), sans-serif;
+}
+
+:root {
+  --background: #FAF9F6;
+  --foreground: #111111;
+}
+
+/* Base resets & premium visual touches */
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #FAF9F6;
+}
+::-webkit-scrollbar-thumb {
+  background: #e2dfd5;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #666666;
+}
+
+/* Optimistic UI transitions & standard animations */
+.transition-all-dtc {
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Grid & Layout outlines */
+.dtc-grid-outline {
+  border-right: 1px solid #e2dfd5;
+  border-bottom: 1px solid #e2dfd5;
+}
