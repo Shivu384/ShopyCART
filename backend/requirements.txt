@@ -6,10 +6,6 @@
 #   cd _E-COMMERCE_          (repo root)
 #   .\venv\Scripts\Activate.ps1
 #   pip install -r backend/requirements.txt
-#
-# Note: psycopg2-binary requires PostgreSQL client libraries.
-#   Local dev uses SQLite (no extra install needed).
-#   Uncomment psycopg2-binary only when targeting a Postgres DB.
 # =============================================================================
 
 # Django core
@@ -21,17 +17,23 @@ tzdata==2026.3
 # Environment / secrets management
 django-environ==0.11.2
 
-# Django REST Framework (API layer for Next.js frontend)
+# Django REST Framework + extensions
 djangorestframework==3.16.0
-
-# CORS headers (allow Next.js frontend to call Django API)
-django-cors-headers==4.6.0
+djangorestframework-simplejwt==5.5.0   # JWT authentication + token blacklist
+django-cors-headers==4.6.0             # CORS for Next.js frontend
+django-filter==24.3                    # Filtering on product list endpoint
+drf-spectacular==0.28.0               # OpenAPI schema + Swagger UI
 
 # Image handling (required for Product.image ImageField)
 pillow==12.3.0
 
-# Paytm payment gateway (bundled in /PayTm — uses pycryptodome for checksum)
+# Paytm payment gateway (uses pycryptodome for HMAC checksum)
 pycryptodome==3.23.0
 
-# PostgreSQL adapter — uncomment when switching from SQLite to Postgres
-# psycopg2-binary==2.9.10
+# PostgreSQL adapter
+# psycopg2-binary has no Python 3.14 wheel yet.
+# psycopg (v3) fully supports Python 3.14 and works with Neon.tech.
+#
+# To use with Neon, prefix DATABASE_URL with:
+#   postgresql+psycopg://user:pass@host/db?sslmode=require
+psycopg[binary]>=3.3.0

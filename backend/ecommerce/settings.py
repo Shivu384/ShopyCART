@@ -8,16 +8,16 @@ Django 5.1.6 | Python 3.14+
 """
 
 import environ
+from datetime import timedelta
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
-# Base directory: backend/ folder (parent of this file's parent)
+# Base directory: backend/ folder
 # ---------------------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Initialise environ and read .env from backend root
 env = environ.Env(
-    # Declare types + defaults for safety
     DEBUG=(bool, False),
     DJANGO_ALLOWED_HOSTS=(list, []),
     CORS_ALLOWED_ORIGINS=(list, []),
@@ -30,9 +30,9 @@ environ.Env.read_env(BASE_DIR / '.env')
 # ---------------------------------------------------------------------------
 # Core security settings
 # ---------------------------------------------------------------------------
-SECRET_KEY = env('SECRET_KEY')
-DEBUG = env('DEBUG')
-ALLOWED_HOSTS = env('DJANGO_ALLOWED_HOSTS')
+SECRET_KEY     = env('SECRET_KEY')
+DEBUG          = env('DEBUG')
+ALLOWED_HOSTS  = env('DJANGO_ALLOWED_HOSTS')
 
 # ---------------------------------------------------------------------------
 # Application definition
@@ -46,16 +46,21 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     # Third-party
     'rest_framework',
+    'rest_framework_simplejwt',
+    'rest_framework_simplejwt.token_blacklist',   # enables logout via token blacklisting
     'corsheaders',
+    'django_filters',
+    'drf_spectacular',
     # Local apps
     'ecommerceapp',
     'authcart',
+    'api',
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
-    'corsheaders.middleware.CorsMiddleware',          # must be before CommonMiddleware
+    'corsheaders.middleware.CorsMiddleware',    # must be before CommonMiddleware
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -84,7 +89,10 @@ TEMPLATES = [
 WSGI_APPLICATION = 'ecommerce.wsgi.application'
 
 # ---------------------------------------------------------------------------
-# Database — defaults to SQLite for local dev, swap to PostgreSQL in .env
+# Database
+# Defaults to SQLite locally. Set DATABASE_URL in .env for PostgreSQL (Neon).
+# For Neon: postgresql://user:pass@host/dbname?sslmode=require
+# For psycopg3 (Python 3.14+): postgresql+psycopg://user:pass@host/dbname?sslmode=require
 # ---------------------------------------------------------------------------
 DATABASES = {
     'default': env.db(
@@ -107,18 +115,17 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalisation
 # ---------------------------------------------------------------------------
 LANGUAGE_CODE = 'en-us'
-TIME_ZONE = 'UTC'
-USE_I18N = True
-USE_TZ = True
+TIME_ZONE     = 'UTC'
+USE_I18N      = True
+USE_TZ        = True
 
 # ---------------------------------------------------------------------------
 # Static & media files
 # ---------------------------------------------------------------------------
-STATIC_URL = '/static/'
+STATIC_URL       = '/static/'
 STATICFILES_DIRS = [BASE_DIR / 'static']
-
-MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
+MEDIA_URL        = '/media/'
+MEDIA_ROOT       = BASE_DIR / 'media'
 
 # ---------------------------------------------------------------------------
 # Default primary key
@@ -126,17 +133,15 @@ MEDIA_ROOT = BASE_DIR / 'media'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # ---------------------------------------------------------------------------
-# Flash message tags
+# Flash message tags (for legacy template views)
 # ---------------------------------------------------------------------------
 from django.contrib.messages import constants as message_constants  # noqa: E402
-MESSAGE_TAGS = {
-    message_constants.ERROR: 'danger',
-}
+MESSAGE_TAGS = {message_constants.ERROR: 'danger'}
 
 # ---------------------------------------------------------------------------
-# CORS (for Next.js frontend in Phase 1)
+# CORS (Next.js frontend)
 # ---------------------------------------------------------------------------
-CORS_ALLOWED_ORIGINS = env('CORS_ALLOWED_ORIGINS')
+CORS_ALLOWED_ORIGINS   = env('CORS_ALLOWED_ORIGINS')
 CORS_ALLOW_CREDENTIALS = env('CORS_ALLOW_CREDENTIALS')
 
 # ---------------------------------------------------------------------------
@@ -144,25 +149,64 @@ CORS_ALLOW_CREDENTIALS = env('CORS_ALLOW_CREDENTIALS')
 # ---------------------------------------------------------------------------
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.SessionAuthentication',
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+        'rest_framework.authentication.SessionAuthentication',  # keep for browsable API
     ],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticatedOrReadOnly',
     ],
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'PAGE_SIZE': 12,
+    'DEFAULT_FILTER_BACKENDS': [
+        'django_filters.rest_framework.DjangoFilterBackend',
+        'rest_framework.filters.SearchFilter',
+        'rest_framework.filters.OrderingFilter',
+    ],
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
 }
 
 # ---------------------------------------------------------------------------
-# Email (used by authcart for account activation & password reset)
+# SimpleJWT
 # ---------------------------------------------------------------------------
-EMAIL_BACKEND = env('EMAIL_BACKEND', default='django.core.mail.backends.console.EmailBackend')
-EMAIL_HOST = env('EMAIL_HOST', default='smtp.gmail.com')
-EMAIL_PORT = env('EMAIL_PORT')
-EMAIL_USE_TLS = env('EMAIL_USE_TLS')
-EMAIL_HOST_USER = env('EMAIL_HOST_USER', default='')
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME':  timedelta(minutes=60),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    'ROTATE_REFRESH_TOKENS':  True,          # new refresh token on every refresh call
+    'BLACKLIST_AFTER_ROTATION': True,        # old refresh token is blacklisted
+    'AUTH_HEADER_TYPES': ('Bearer',),
+    'USER_ID_FIELD': 'id',
+    'USER_ID_CLAIM': 'user_id',
+}
+
+# ---------------------------------------------------------------------------
+# drf-spectacular (OpenAPI / Swagger)
+# ---------------------------------------------------------------------------
+SPECTACULAR_SETTINGS = {
+    'TITLE':       'ShopyCart Ecommerce API',
+    'DESCRIPTION': (
+        'REST API for the ShopyCart ecommerce platform.\n\n'
+        'Authentication: JWT Bearer tokens (obtain via /api/v1/auth/login/).\n'
+        'Public endpoints: products (read), contact form submit.\n'
+        'Auth-required: cart, orders, /me.'
+    ),
+    'VERSION':              '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    'COMPONENT_SPLIT_REQUEST': True,
+    'SORT_OPERATIONS': False,
+}
+
+# ---------------------------------------------------------------------------
+# Email (authcart account activation & password reset)
+# ---------------------------------------------------------------------------
+EMAIL_BACKEND     = env('EMAIL_BACKEND', default='django.core.mail.backends.console.EmailBackend')
+EMAIL_HOST        = env('EMAIL_HOST', default='smtp.gmail.com')
+EMAIL_PORT        = env('EMAIL_PORT')
+EMAIL_USE_TLS     = env('EMAIL_USE_TLS')
+EMAIL_HOST_USER   = env('EMAIL_HOST_USER',     default='')
 EMAIL_HOST_PASSWORD = env('EMAIL_HOST_PASSWORD', default='')
 
 # ---------------------------------------------------------------------------
-# Paytm payment gateway credentials (loaded from .env, never hardcoded)
+# Paytm payment gateway credentials
 # ---------------------------------------------------------------------------
 PAYTM_MID = env('PAYTM_MID', default='')
-PAYTM_MK = env('PAYTM_MK', default='')
+PAYTM_MK  = env('PAYTM_MK',  default='')
