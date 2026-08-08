@@ -24,15 +24,27 @@ def on_product_save(sender, instance, created: bool, **kwargs) -> None:
     """
     Fires after any Product.save() — both create and update.
 
-    Invalidates:
-      - products:detail:<id>    (stale detail data)
-      - products:list:*          (any paginated list may include this product)
-      - products:categories      (a new product might introduce a new category)
+    Invalidates cache and checks if we need to dispatch an async Celery task
+    to re-generate the vector embedding.
     """
+    import hashlib
+    from ecommerceapp.tasks import generate_single_product_embedding
+
     action = 'created' if created else 'updated'
     logger.info('[SIGNAL] Product %s (id=%s) — cache invalidated', action, instance.pk)
+    
+    # Check if embedding needs re-generation
+    text = f"{instance.product_name} {instance.desc}".strip()
+    current_hash = hashlib.md5(text.encode('utf-8'), usedforsecurity=False).hexdigest()
+
+    if instance.content_hash != current_hash:
+        logger.info('[SIGNAL] Product %s (id=%s) content changed — dispatching embedding task', action, instance.pk)
+        # Call Celery task asynchronously
+        generate_single_product_embedding.delay(instance.pk)
+
     invalidate_product_cache(instance.pk)
     invalidate_category_cache()
+
 
 
 @receiver(post_delete, sender=Product)

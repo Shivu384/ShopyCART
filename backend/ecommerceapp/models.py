@@ -1,6 +1,7 @@
 from django.db import models
 from django.conf import settings
 from django.core.validators import MinValueValidator
+from pgvector.django import VectorField
 
 
 # ---------------------------------------------------------------------------
@@ -34,6 +35,10 @@ class Product(models.Model):
     )
     desc  = models.CharField(max_length=300)
     image = models.ImageField(upload_to='images/images')
+    
+    # pgvector semantic embedding fields
+    embedding    = VectorField(dimensions=384, null=True, blank=True)
+    content_hash = models.CharField(max_length=64, blank=True)
 
     class Meta:
         ordering = ['product_name']
@@ -47,6 +52,29 @@ class Product(models.Model):
 
     def __str__(self):
         return self.product_name
+
+
+# ---------------------------------------------------------------------------
+# KnowledgeChunk (RAG Chatbot FAQ & policy documents)
+# ---------------------------------------------------------------------------
+class KnowledgeChunk(models.Model):
+    SOURCE_FAQ = "FAQ"
+    SOURCE_POLICY = "POLICY"
+    SOURCE_CHOICES = [
+        (SOURCE_FAQ, "FAQ"),
+        (SOURCE_POLICY, "Policy"),
+    ]
+
+    content     = models.TextField()
+    source_type = models.CharField(max_length=20, choices=SOURCE_CHOICES, default=SOURCE_FAQ, db_index=True)
+    metadata    = models.JSONField(default=dict, blank=True)
+    embedding   = VectorField(dimensions=384, null=True, blank=True)
+    created_at  = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        title = self.metadata.get("title", "Untitled Chunk")
+        return f"[{self.source_type}] {title} — {self.content[:40]}"
+
 
 
 # ---------------------------------------------------------------------------

@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { Outfit, Playfair_Display } from "next/font/google";
 import { AuthProvider } from "@/lib/auth-context";
+import { ThemeProvider } from "@/components/ThemeProvider";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
+import { ChatWidget } from "@/components/chat/ChatWidget";
 import "./globals.css";
 
 // Load Google Fonts for clean editorial visual styling
@@ -31,14 +33,17 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${outfit.variable} ${playfair.variable}`}>
-      <body className="min-h-screen flex flex-col font-sans-dtc antialiased bg-warm-sand selection:bg-accent-dtc selection:text-white">
-        <AuthProvider>
-          <Header />
-          <main className="flex-1 flex flex-col">
-            {children}
-          </main>
-          <Footer />
-        </AuthProvider>
+      <body className="min-h-screen flex flex-col font-sans-dtc antialiased bg-warm-sand dark:bg-[#0F1713] text-foreground selection:bg-accent-dtc selection:text-white transition-colors duration-300">
+        <ThemeProvider>
+          <AuthProvider>
+            <Header />
+            <main id="main-content" className="flex-1 flex flex-col focus:outline-none">
+              {children}
+            </main>
+            <Footer />
+            <ChatWidget />
+          </AuthProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

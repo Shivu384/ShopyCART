@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -13,16 +12,15 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import Link from "next/link";
 
-// Zod schema for shipping address validation
 const shippingSchema = z.object({
-  name:     z.string().min(2, "Name must be at least 2 characters"),
-  email:    z.string().email("Invalid email address"),
-  address1: z.string().min(5, "Address must be at least 5 characters"),
+  name:     z.string().min(2, "Please share your full name for delivery"),
+  email:    z.string().email("Please provide a valid email address"),
+  address1: z.string().min(5, "Please enter your street address"),
   address2: z.string().optional(),
-  city:     z.string().min(2, "City must be at least 2 characters"),
-  state:    z.string().min(2, "State must be at least 2 characters"),
-  zip_code: z.string().min(5, "Zip code must be at least 5 characters"),
-  phone:    z.string().min(10, "Phone number must be at least 10 digits"),
+  city:     z.string().min(2, "City is required"),
+  state:    z.string().min(2, "State is required"),
+  zip_code: z.string().min(5, "Postal / ZIP code is required"),
+  phone:    z.string().min(10, "Please enter a valid 10-digit phone number"),
 });
 
 type ShippingFormValues = z.infer<typeof shippingSchema>;
@@ -33,7 +31,6 @@ export default function CheckoutPage() {
   const [step, setStep] = useState<"shipping" | "review" | "payment">("shipping");
   const formRef = React.useRef<HTMLFormElement>(null);
 
-  // Pre-fill email and name from auth context if available
   const {
     register,
     handleSubmit,
@@ -55,26 +52,24 @@ export default function CheckoutPage() {
 
   if (items.length === 0) {
     return (
-      <div className="max-w-md mx-auto py-24 px-4 text-center font-sans-dtc">
-        <ShoppingBag className="w-12 h-12 text-neutral-300 mx-auto mb-4" />
-        <h2 className="text-sm font-bold uppercase tracking-wider">Your bag is empty</h2>
-        <p className="text-xs text-muted-dtc mt-1">Add products to your bag before checking out.</p>
+      <div className="max-w-md mx-auto py-24 px-4 text-center font-sans-dtc text-foreground">
+        <ShoppingBag className="w-12 h-12 text-neutral-300 dark:text-neutral-600 mx-auto mb-4 stroke-1" />
+        <h2 className="text-sm font-bold uppercase tracking-wider">Your cart is empty</h2>
+        <p className="text-xs text-muted-dtc dark:text-neutral-400 mt-1">Discover curated items to fill your cart before checkout.</p>
         <Link href="/products" className="inline-block mt-6">
-          <Button variant="primary" size="md">Shop Now</Button>
+          <Button variant="primary" size="md">Explore Catalog</Button>
         </Link>
       </div>
     );
   }
 
   const onShippingSubmit = () => {
-    // If shipping form is valid, advance to review step
     setStep("review");
   };
 
   const handlePaytmSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (formRef.current) {
-      // Trigger native HTML form submission to Django endpoint
       formRef.current.submit();
     }
   };
@@ -82,7 +77,6 @@ export default function CheckoutPage() {
   const shippingValues = getValues();
   const backendUrl = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
-  // Format cart items JSON for Django order handler
   const itemsJsonString = JSON.stringify(
     items.map((item) => ({
       name:  item.product.product_name,
@@ -91,44 +85,57 @@ export default function CheckoutPage() {
     }))
   );
 
+  const getStepNumber = () => {
+    if (step === "shipping") return 1;
+    if (step === "review") return 2;
+    return 3;
+  };
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 font-sans-dtc">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 font-sans-dtc text-foreground transition-colors">
       
       {/* Page Title */}
-      <div className="border-b border-border-dtc pb-6 mb-8">
-        <span className="text-[10px] font-bold uppercase tracking-widest text-accent-dtc">
-          Secure Checkout
+      <div className="border-b border-border-dtc dark:border-neutral-800 pb-6 mb-8">
+        <span className="text-[10px] font-bold uppercase tracking-widest text-accent-dtc dark:text-emerald-400">
+          Encrypted Checkout
         </span>
-        <h1 className="font-serif-dtc font-extrabold text-3xl sm:text-4xl text-neutral-900 mt-1">
+        <h1 className="font-serif-dtc font-extrabold text-3xl sm:text-4xl mt-1">
           Complete Purchase
         </h1>
       </div>
 
-      {/* Progress Indicator */}
-      <div className="flex justify-between items-center max-w-lg mx-auto mb-12 text-[10px] font-bold uppercase tracking-wider text-muted-dtc">
+      {/* Mobile Compact Progress Bar */}
+      <div className="block sm:hidden bg-warm-sand dark:bg-[#0F1713] p-3 border border-border-dtc dark:border-neutral-800 mb-8 text-center">
+        <span className="text-xs font-bold uppercase tracking-wider text-accent-dtc dark:text-emerald-400">
+          Step {getStepNumber()} of 3: {step === "shipping" ? "Shipping Details" : step === "review" ? "Order Review" : "Secure Payment"}
+        </span>
+      </div>
+
+      {/* Desktop Progress Indicator */}
+      <div className="hidden sm:flex justify-between items-center max-w-lg mx-auto mb-12 text-[10px] font-bold uppercase tracking-wider text-muted-dtc dark:text-neutral-400">
         <button
           onClick={() => setStep("shipping")}
           className={`flex items-center gap-1.5 cursor-pointer ${
-            step === "shipping" ? "text-accent-dtc font-extrabold underline" : ""
+            step === "shipping" ? "text-accent-dtc dark:text-emerald-400 font-extrabold underline" : ""
           }`}
         >
           <span>1. Shipping</span>
         </button>
-        <div className="flex-1 h-[1px] bg-border-dtc mx-4" />
+        <div className="flex-1 h-[1px] bg-border-dtc dark:bg-neutral-800 mx-4" />
         <button
           disabled={step === "shipping"}
           onClick={() => setStep("review")}
           className={`flex items-center gap-1.5 disabled:opacity-50 cursor-pointer ${
-            step === "review" ? "text-accent-dtc font-extrabold underline" : ""
+            step === "review" ? "text-accent-dtc dark:text-emerald-400 font-extrabold underline" : ""
           }`}
         >
           <span>2. Review</span>
         </button>
-        <div className="flex-1 h-[1px] bg-border-dtc mx-4" />
+        <div className="flex-1 h-[1px] bg-border-dtc dark:bg-neutral-800 mx-4" />
         <button
           disabled={step !== "payment"}
           className={`flex items-center gap-1.5 disabled:opacity-50 ${
-            step === "payment" ? "text-accent-dtc font-extrabold underline" : ""
+            step === "payment" ? "text-accent-dtc dark:text-emerald-400 font-extrabold underline" : ""
           }`}
         >
           <span>3. Payment</span>
@@ -140,11 +147,11 @@ export default function CheckoutPage() {
         {/* Step-by-Step Forms */}
         <div className="lg:col-span-2">
           
-          {/* Step 1: Shipping Form (react-hook-form + zod) */}
+          {/* Step 1: Shipping Form */}
           {step === "shipping" && (
-            <form onSubmit={handleSubmit(onShippingSubmit)} className="bg-white border border-border-dtc p-6 space-y-6">
-              <h3 className="text-xs uppercase tracking-wider font-bold border-b border-neutral-100 pb-3">
-                Shipping Details
+            <form onSubmit={handleSubmit(onShippingSubmit)} className="bg-white dark:bg-[#16221C] border border-border-dtc dark:border-neutral-800 p-6 space-y-6">
+              <h3 className="text-xs uppercase tracking-wider font-bold border-b border-border-dtc dark:border-neutral-800 pb-3">
+                Shipping & Recipient Details
               </h3>
               
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -164,9 +171,9 @@ export default function CheckoutPage() {
               <Input label="Phone Number" error={errors.phone?.message} {...register("phone")} />
 
               <div className="pt-4 flex justify-between items-center">
-                <Link href="/cart" className="text-xs uppercase tracking-wider font-bold text-muted-dtc hover:text-primary flex items-center gap-1">
+                <Link href="/cart" className="text-xs uppercase tracking-wider font-bold text-muted-dtc dark:text-neutral-400 hover:text-primary flex items-center gap-1">
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Back to Bag</span>
+                  <span>Return to Cart</span>
                 </Link>
                 <Button type="submit" variant="primary" className="flex items-center gap-2">
                   <span>Continue to Review</span>
@@ -178,21 +185,21 @@ export default function CheckoutPage() {
 
           {/* Step 2: Review Order */}
           {step === "review" && (
-            <div className="bg-white border border-border-dtc p-6 space-y-6">
-              <h3 className="text-xs uppercase tracking-wider font-bold border-b border-neutral-100 pb-3">
-                Review Shipping & Items
+            <div className="bg-white dark:bg-[#16221C] border border-border-dtc dark:border-neutral-800 p-6 space-y-6">
+              <h3 className="text-xs uppercase tracking-wider font-bold border-b border-border-dtc dark:border-neutral-800 pb-3">
+                Review Order & Dispatch Details
               </h3>
 
               {/* Shipping Review */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-xs leading-relaxed border-b border-neutral-100 pb-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-xs leading-relaxed border-b border-border-dtc dark:border-neutral-800 pb-6">
                 <div>
-                  <h4 className="font-bold uppercase tracking-wider text-muted-dtc mb-2">Recipient</h4>
-                  <p className="font-semibold text-neutral-800">{shippingValues.name}</p>
+                  <h4 className="font-bold uppercase tracking-wider text-muted-dtc dark:text-neutral-400 mb-2">Recipient</h4>
+                  <p className="font-semibold">{shippingValues.name}</p>
                   <p>{shippingValues.email}</p>
                   <p>{shippingValues.phone}</p>
                 </div>
                 <div>
-                  <h4 className="font-bold uppercase tracking-wider text-muted-dtc mb-2">Shipping Address</h4>
+                  <h4 className="font-bold uppercase tracking-wider text-muted-dtc dark:text-neutral-400 mb-2">Shipping Destination</h4>
                   <p>{shippingValues.address1}</p>
                   {shippingValues.address2 && <p>{shippingValues.address2}</p>}
                   <p>{shippingValues.city}, {shippingValues.state} — {shippingValues.zip_code}</p>
@@ -201,12 +208,12 @@ export default function CheckoutPage() {
 
               {/* Items List */}
               <div className="space-y-4">
-                <h4 className="text-[10px] uppercase tracking-wider text-muted-dtc font-bold">Selected Items</h4>
+                <h4 className="text-[10px] uppercase tracking-wider text-muted-dtc dark:text-neutral-400 font-bold">Selected Items</h4>
                 {items.map((item) => (
-                  <div key={item.id} className="flex justify-between items-center text-xs border-b border-neutral-50 pb-3">
+                  <div key={item.id} className="flex justify-between items-center text-xs border-b border-border-dtc dark:border-neutral-800 pb-3">
                     <div>
                       <span className="font-bold uppercase tracking-wide">{item.product.product_name}</span>
-                      <span className="block text-[10px] text-muted-dtc mt-0.5">{item.quantity} × {formatPrice(item.product.price)}</span>
+                      <span className="block text-[10px] text-muted-dtc dark:text-neutral-400 mt-0.5">{item.quantity} × {formatPrice(item.product.price)}</span>
                     </div>
                     <span className="font-bold">{formatPrice(item.subtotal)}</span>
                   </div>
@@ -216,10 +223,10 @@ export default function CheckoutPage() {
               <div className="pt-4 flex justify-between items-center">
                 <button
                   onClick={() => setStep("shipping")}
-                  className="text-xs uppercase tracking-wider font-bold text-muted-dtc hover:text-primary flex items-center gap-1 cursor-pointer"
+                  className="text-xs uppercase tracking-wider font-bold text-muted-dtc dark:text-neutral-400 hover:text-primary flex items-center gap-1 cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Edit Shipping</span>
+                  <span>Edit Details</span>
                 </button>
                 <Button
                   onClick={() => setStep("payment")}
@@ -233,18 +240,18 @@ export default function CheckoutPage() {
             </div>
           )}
 
-          {/* Step 3: Payment Step (forms native action submission) */}
+          {/* Step 3: Payment Step */}
           {step === "payment" && (
-            <div className="bg-white border border-border-dtc p-6 text-center space-y-6">
-              <CreditCard className="w-12 h-12 text-accent-dtc mx-auto stroke-1" />
+            <div className="bg-white dark:bg-[#16221C] border border-border-dtc dark:border-neutral-800 p-6 text-center space-y-6">
+              <CreditCard className="w-12 h-12 text-accent-dtc dark:text-emerald-400 mx-auto stroke-1" />
               <div>
                 <h3 className="text-sm font-bold uppercase tracking-wider">Paytm Payment Gateway</h3>
-                <p className="text-xs text-muted-dtc mt-1 max-w-sm mx-auto">
+                <p className="text-xs text-muted-dtc dark:text-neutral-400 mt-1 max-w-sm mx-auto leading-relaxed">
                   Clicking pay will securely redirect your browser to the Paytm processing sandbox. Do not refresh or exit.
                 </p>
               </div>
 
-              {/* HIDDEN FORM DIRECTED TO DJANGO CHECKOUT TEMPLATE ENDPOINT */}
+              {/* Hidden Form targeting Django checkout handler */}
               <form
                 ref={formRef}
                 action={`${backendUrl}/checkout/`}
@@ -252,7 +259,6 @@ export default function CheckoutPage() {
                 onSubmit={handlePaytmSubmit}
                 className="hidden"
               >
-                {/* Maps exactly to variables expected by backend views.py checkout() */}
                 <input type="hidden" name="name"      value={shippingValues.name} />
                 <input type="hidden" name="email"     value={shippingValues.email} />
                 <input type="hidden" name="phone"     value={shippingValues.phone} />
@@ -265,10 +271,10 @@ export default function CheckoutPage() {
                 <input type="hidden" name="itemsJson" value={itemsJsonString} />
               </form>
 
-              <div className="pt-4 flex justify-between items-center border-t border-neutral-100">
+              <div className="pt-4 flex justify-between items-center border-t border-border-dtc dark:border-neutral-800">
                 <button
                   onClick={() => setStep("review")}
-                  className="text-xs uppercase tracking-wider font-bold text-muted-dtc hover:text-primary flex items-center gap-1 cursor-pointer"
+                  className="text-xs uppercase tracking-wider font-bold text-muted-dtc dark:text-neutral-400 hover:text-primary flex items-center gap-1 cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>Back to Review</span>
@@ -288,22 +294,22 @@ export default function CheckoutPage() {
         </div>
 
         {/* Order Summary Sidebar */}
-        <div className="bg-white border border-border-dtc p-6 space-y-6">
-          <h3 className="text-xs uppercase tracking-wider font-bold border-b border-neutral-100 pb-3">
-            Summary
+        <div className="bg-white dark:bg-[#16221C] border border-border-dtc dark:border-neutral-800 p-6 space-y-6">
+          <h3 className="text-xs uppercase tracking-wider font-bold border-b border-border-dtc dark:border-neutral-800 pb-3">
+            Order Summary
           </h3>
 
           <div className="space-y-4 text-xs font-medium">
-            <div className="flex justify-between text-muted-dtc">
+            <div className="flex justify-between text-muted-dtc dark:text-neutral-400">
               <span>Selected items</span>
               <span>{items.length}</span>
             </div>
-            <div className="flex justify-between text-muted-dtc">
+            <div className="flex justify-between text-muted-dtc dark:text-neutral-400">
               <span>Standard delivery</span>
-              <span className="text-green-600 font-bold uppercase text-[9px] tracking-wider">Free</span>
+              <span className="text-emerald-600 dark:text-emerald-400 font-bold uppercase text-[9px] tracking-wider">Free Dispatch</span>
             </div>
-            <div className="border-t border-neutral-100 pt-4 flex justify-between items-center text-sm font-bold text-neutral-900">
-              <span>Total Due</span>
+            <div className="border-t border-border-dtc dark:border-neutral-800 pt-4 flex justify-between items-center text-sm font-bold">
+              <span>Total Amount</span>
               <span>{formatPrice(getTotal())}</span>
             </div>
           </div>

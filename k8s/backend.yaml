@@ -1,0 +1,97 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: shopycart
+  labels:
+    app: backend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+
+      containers:
+        - name: backend
+          image: ghcr.io/YOUR_USERNAME/shopycart-backend:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+
+          envFrom:
+            - secretRef:
+                name: shopycart-secrets
+
+          env:
+            - name: DEBUG
+              value: "False"
+            - name: DJANGO_ALLOWED_HOSTS
+              value: "shopycart.example.com,backend"
+            - name: CORS_ALLOWED_ORIGINS
+              value: "https://shopycart.example.com"
+
+          resources:
+            requests:
+              cpu:    "250m"
+              memory: "256Mi"
+            limits:
+              cpu:    "1000m"
+              memory: "1Gi"
+
+          # Liveness probe: if this fails, kubelet restarts the container.
+          # Checks a lightweight endpoint that makes no DB/Redis calls.
+          livenessProbe:
+            httpGet:
+              path: /health/
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds:       15
+            failureThreshold:    3
+            timeoutSeconds:      5
+
+          # Readiness probe: if this fails, pod is removed from Service endpoints
+          # (stops receiving traffic) but is NOT restarted.
+          # Checks DB + Redis connectivity before accepting requests.
+          readinessProbe:
+            httpGet:
+              path: /health/ready/
+              port: 8000
+            initialDelaySeconds: 20
+            periodSeconds:       10
+            failureThreshold:    3
+            timeoutSeconds:      5
+
+          volumeMounts:
+            - name: media
+              mountPath: /app/media
+            - name: hf-cache
+              mountPath: /root/.cache/huggingface
+
+      volumes:
+        - name: media
+          emptyDir: {}        # In production use a PVC or object storage mount
+        - name: hf-cache
+          emptyDir: {}        # In production use a PVC so model persists
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: shopycart
+spec:
+  selector:
+    app: backend
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+  type: ClusterIP

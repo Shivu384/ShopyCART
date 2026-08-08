@@ -6,6 +6,7 @@ import { api, OrderResponse } from "@/lib/api";
 import { formatPrice } from "@/lib/utils";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 import { Package, User, MapPin, Calendar, Clock, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 
@@ -15,7 +16,6 @@ export default function AccountDashboardPage() {
   const [isLoadingOrders, setIsLoadingOrders] = useState(true);
   const [profileSuccess, setProfileSuccess] = useState<string | null>(null);
   
-  // Profile Form States
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
@@ -27,14 +27,14 @@ export default function AccountDashboardPage() {
     }
   }, [user]);
 
-  // Fetch Order History
   useEffect(() => {
     async function getOrders() {
       try {
         const data = await api.orders.list();
-        setOrders(data);
+        setOrders(Array.isArray(data) ? data : (data as any)?.results || []);
       } catch (err) {
         console.error("Failed to load orders history:", err);
+        setOrders([]);
       } finally {
         setIsLoadingOrders(false);
       }
@@ -58,56 +58,63 @@ export default function AccountDashboardPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Profile update failed");
       
-      setProfileSuccess("Profile updated successfully!");
+      setProfileSuccess("Profile details updated successfully.");
       setTimeout(() => setProfileSuccess(null), 3000);
     } catch (err: any) {
-      alert(err.message || "Failed to update profile");
+      alert(err.message || "Failed to update profile details.");
     } finally {
       setIsUpdatingProfile(false);
     }
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 font-sans-dtc">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 font-sans-dtc text-foreground transition-colors">
       
-      {/* Title */}
-      <div className="border-b border-border-dtc pb-6 mb-12 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
-        <div>
-          <span className="text-[10px] font-bold uppercase tracking-widest text-accent-dtc">
-            Account Dashboard
-          </span>
-          <h1 className="font-serif-dtc font-extrabold text-3xl sm:text-4xl text-neutral-900 mt-1">
-            Welcome, {user?.first_name || user?.username.split("@")[0]}
-          </h1>
+      {/* Title Header with Initials Avatar */}
+      <div className="border-b border-border-dtc dark:border-neutral-800 pb-6 mb-12 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div className="flex items-center gap-4">
+          <UserAvatar
+            name={`${user?.first_name || ""} ${user?.last_name || ""}`.trim() || user?.username}
+            email={user?.email}
+            size="lg"
+          />
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-widest text-accent-dtc dark:text-emerald-400">
+              Account Concierge
+            </span>
+            <h1 className="font-serif-dtc font-extrabold text-2xl sm:text-3xl mt-0.5">
+              Welcome, {user?.first_name || user?.username.split("@")[0]}
+            </h1>
+          </div>
         </div>
-        <Button variant="outline" size="sm" onClick={logout} className="text-red-500 hover:bg-red-50 border-red-200">
+        <Button variant="outline" size="sm" onClick={logout} className="text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 border-red-200 dark:border-red-900">
           Sign Out
         </Button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-12 items-start">
         
-        {/* Left Column: Editable Profile info */}
+        {/* Left Column: Profile */}
         <div className="space-y-8">
-          <div className="bg-white border border-border-dtc p-6 space-y-6">
-            <h3 className="text-xs uppercase tracking-wider font-bold border-b border-neutral-100 pb-3 flex items-center gap-2">
-              <User className="w-4 h-4 text-accent-dtc" />
+          <div className="bg-white dark:bg-[#16221C] border border-border-dtc dark:border-neutral-800 p-6 space-y-6">
+            <h3 className="text-xs uppercase tracking-wider font-bold border-b border-border-dtc dark:border-neutral-800 pb-3 flex items-center gap-2">
+              <User className="w-4 h-4 text-accent-dtc dark:text-emerald-400" />
               <span>Personal Details</span>
             </h3>
 
             {profileSuccess && (
-              <div className="bg-green-50 border-l-2 border-green-500 p-3 text-xs text-green-700 font-medium">
+              <div className="bg-emerald-50 dark:bg-emerald-950/40 border-l-2 border-emerald-500 p-3 text-xs text-emerald-700 dark:text-emerald-300 font-medium">
                 {profileSuccess}
               </div>
             )}
 
             <form onSubmit={handleUpdateProfile} className="space-y-4">
               <Input
-                label="Email (Read Only)"
+                label="Email (Account ID)"
                 type="email"
                 value={user?.email || ""}
                 disabled
-                className="bg-neutral-50 text-neutral-500"
+                className="bg-neutral-50 dark:bg-[#0F1713] text-muted-dtc"
               />
               <Input
                 label="First Name"
@@ -127,47 +134,45 @@ export default function AccountDashboardPage() {
             </form>
           </div>
 
-          {/* Delivery Note */}
-          <div className="bg-white border border-border-dtc p-6 text-xs text-muted-dtc leading-relaxed space-y-2">
-            <h4 className="font-bold text-neutral-800 uppercase tracking-wide">Saved Addresses</h4>
+          <div className="bg-white dark:bg-[#16221C] border border-border-dtc dark:border-neutral-800 p-6 text-xs text-muted-dtc dark:text-neutral-400 leading-relaxed space-y-2">
+            <h4 className="font-bold uppercase tracking-wide text-foreground">Saved Address Book</h4>
             <p className="flex items-start gap-2">
-              <MapPin className="w-4 h-4 text-accent-dtc flex-shrink-0" />
-              <span>Your primary delivery address will be saved here dynamically after your first checkout.</span>
+              <MapPin className="w-4 h-4 text-accent-dtc dark:text-emerald-400 flex-shrink-0" />
+              <span>Your primary delivery address will be stored here automatically after your first checkout.</span>
             </p>
           </div>
         </div>
 
         {/* Right Columns: Order History */}
         <div className="lg:col-span-2 space-y-8">
-          <div className="bg-white border border-border-dtc p-6 space-y-6">
-            <h3 className="text-xs uppercase tracking-wider font-bold border-b border-neutral-100 pb-3 flex items-center gap-2">
-              <Package className="w-4 h-4 text-accent-dtc" />
+          <div className="bg-white dark:bg-[#16221C] border border-border-dtc dark:border-neutral-800 p-6 space-y-6">
+            <h3 className="text-xs uppercase tracking-wider font-bold border-b border-border-dtc dark:border-neutral-800 pb-3 flex items-center gap-2">
+              <Package className="w-4 h-4 text-accent-dtc dark:text-emerald-400" />
               <span>Order History</span>
             </h3>
 
             {isLoadingOrders ? (
               <div className="space-y-4">
                 {[1, 2].map((i) => (
-                  <div key={i} className="h-28 animate-pulse bg-neutral-50 border border-neutral-100" />
+                  <div key={i} className="h-28 animate-pulse bg-neutral-100 dark:bg-[#0F1713] border border-border-dtc dark:border-neutral-800" />
                 ))}
               </div>
             ) : orders.length === 0 ? (
               <div className="text-center py-12">
-                <ShoppingBag className="w-8 h-8 text-neutral-300 mx-auto mb-3" />
-                <p className="text-xs font-bold uppercase tracking-wider text-muted-dtc">No orders placed yet</p>
-                <Link href="/products" className="text-xs font-bold uppercase tracking-widest text-accent-dtc hover:underline mt-4 inline-block">
+                <ShoppingBag className="w-8 h-8 text-neutral-300 dark:text-neutral-600 mx-auto mb-3" />
+                <p className="text-xs font-bold uppercase tracking-wider text-muted-dtc dark:text-neutral-400">No orders placed yet</p>
+                <Link href="/products" className="text-xs font-bold uppercase tracking-widest text-accent-dtc dark:text-emerald-400 hover:underline mt-4 inline-block">
                   Explore Catalog
                 </Link>
               </div>
             ) : (
               <div className="space-y-6">
                 {orders.map((order) => (
-                  <div key={order.order_id} className="border border-border-dtc p-5 bg-warm-sand flex flex-col gap-4 text-xs font-medium">
+                  <div key={order.order_id} className="border border-border-dtc dark:border-neutral-800 p-5 bg-warm-sand dark:bg-[#0F1713] flex flex-col gap-4 text-xs font-medium">
                     
-                    {/* Header info */}
-                    <div className="flex flex-col sm:flex-row justify-between border-b border-neutral-200/60 pb-3 gap-2 text-muted-dtc">
+                    <div className="flex flex-col sm:flex-row justify-between border-b border-border-dtc dark:border-neutral-800 pb-3 gap-2 text-muted-dtc dark:text-neutral-400">
                       <div className="flex flex-wrap gap-4">
-                        <span className="flex items-center gap-1.5 font-bold text-neutral-800">
+                        <span className="flex items-center gap-1.5 font-bold text-foreground">
                           Order #{order.order_id}
                         </span>
                         <span className="flex items-center gap-1">
@@ -180,68 +185,57 @@ export default function AccountDashboardPage() {
                         </span>
                       </div>
                       <div>
-                        <span className="font-bold text-neutral-800">Total: {formatPrice(order.amount)}</span>
+                        <span className="font-bold text-foreground">Total: {formatPrice(order.amount)}</span>
                       </div>
                     </div>
 
-                    {/* Bought Items list */}
                     <div className="space-y-2">
-                      <span className="text-[10px] uppercase tracking-wider text-muted-dtc font-bold">Items Bought</span>
+                      <span className="text-[10px] uppercase tracking-wider text-muted-dtc dark:text-neutral-400 font-bold">Selected Items</span>
                       <div className="space-y-1">
                         {(order.items_json as any[] || []).map((item, idx) => (
                           <div key={idx} className="flex justify-between items-center text-[11px]">
-                            <span>{item.name} <span className="text-muted-dtc">× {item.qty}</span></span>
+                            <span>{item.name} <span className="text-muted-dtc dark:text-neutral-400">× {item.qty}</span></span>
                             <span>{formatPrice(item.price * item.qty)}</span>
                           </div>
                         ))}
                       </div>
                     </div>
 
-                    {/* Paytm Status & Timeline Updates */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-3 border-t border-neutral-200/60">
-                      
-                      {/* Paytm info */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-3 border-t border-border-dtc dark:border-neutral-800">
                       <div>
-                        <span className="block text-[10px] uppercase tracking-wider text-muted-dtc font-bold mb-1">Payment Status</span>
+                        <span className="block text-[10px] uppercase tracking-wider text-muted-dtc dark:text-neutral-400 font-bold mb-1">Payment Status</span>
                         <div className="flex items-center gap-2">
-                          <span className={`inline-block px-2 py-0.5 rounded-none font-bold text-[10px] tracking-wide uppercase ${
+                          <span className={`inline-block px-2 py-0.5 font-bold text-[10px] tracking-wide uppercase ${
                             order.paymentstatus === "PAID" 
-                              ? "bg-green-100 text-green-800" 
+                              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300" 
                               : order.paymentstatus === "FAILED"
-                              ? "bg-red-100 text-red-800"
-                              : "bg-amber-100 text-amber-800"
+                              ? "bg-red-100 text-red-800 dark:bg-red-950/80 dark:text-red-300"
+                              : "bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300"
                           }`}>
                             {order.paymentstatus}
                           </span>
                           {order.oid && (
-                            <span className="text-[10px] text-muted-dtc font-mono">ID: {order.oid}</span>
+                            <span className="text-[10px] text-muted-dtc dark:text-neutral-400 font-mono">ID: {order.oid}</span>
                           )}
                         </div>
-                        {order.paymentstatus === "PAID" && (
-                          <span className="block text-[10px] text-accent-dtc font-semibold mt-2 underline cursor-pointer">
-                            Download Invoice PDF
-                          </span>
-                        )}
                       </div>
 
-                      {/* Timeline updates */}
                       <div>
-                        <span className="block text-[10px] uppercase tracking-wider text-muted-dtc font-bold mb-2">Tracking Updates</span>
+                        <span className="block text-[10px] uppercase tracking-wider text-muted-dtc dark:text-neutral-400 font-bold mb-2">Dispatch Updates</span>
                         {order.updates && order.updates.length > 0 ? (
-                          <div className="space-y-3 relative border-l border-neutral-300 pl-4 py-1 ml-1.5">
+                          <div className="space-y-3 relative border-l border-neutral-300 dark:border-neutral-700 pl-4 py-1 ml-1.5">
                             {order.updates.map((update, idx) => (
                               <div key={idx} className="relative">
-                                {/* Dot */}
-                                <div className="absolute -left-[21px] top-1.5 w-2 h-2 rounded-full bg-accent-dtc border border-white" />
+                                <div className="absolute -left-[21px] top-1.5 w-2 h-2 rounded-full bg-accent-dtc dark:bg-emerald-400 border border-white dark:border-neutral-900" />
                                 <span className="block font-bold text-[11px]">{update.update_desc}</span>
-                                <span className="block text-[9px] text-muted-dtc mt-0.5">
+                                <span className="block text-[9px] text-muted-dtc dark:text-neutral-400 mt-0.5">
                                   {new Date(update.timestamp).toLocaleDateString()}
                                 </span>
                               </div>
                             ))}
                           </div>
                         ) : (
-                          <p className="text-[11px] text-muted-dtc">No updates yet.</p>
+                          <p className="text-[11px] text-muted-dtc dark:text-neutral-400">No dispatch updates yet.</p>
                         )}
                       </div>
 

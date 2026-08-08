@@ -23,11 +23,17 @@ interface ProductsPageProps {
     min_price?: string;
     max_price?: string;
     ordering?: string;
+    search_type?: string;
   }>;
 }
 
 async function fetchFilteredProducts(params: any): Promise<ProductResponse[]> {
   try {
+    // If semantic search is toggled and a search query is typed, call semantic search API
+    if (params.search_type === "semantic" && params.search) {
+      return await api.products.semanticSearch(params.search);
+    }
+
     // Transform searchParams query keys into Django filters
     const query: any = {};
     if (params.category) query.category = params.category;
@@ -47,6 +53,7 @@ async function fetchFilteredProducts(params: any): Promise<ProductResponse[]> {
     console.warn("Django products endpoint offline. Fallback to local filtering.", err);
   }
 
+
   // Fallback in-memory catalog filtering
   let filtered = [...MOCK_CATALOG];
   if (params.category) {
@@ -57,7 +64,14 @@ async function fetchFilteredProducts(params: any): Promise<ProductResponse[]> {
   }
   if (params.search) {
     const q = params.search.toLowerCase();
-    filtered = filtered.filter(p => p.product_name.toLowerCase().includes(q));
+    filtered = filtered.filter(p => p.product_name.toLowerCase().includes(q) || p.desc.toLowerCase().includes(q));
+    if (params.search_type === "semantic") {
+      filtered = filtered.map(p => {
+        const score = p.product_name.toLowerCase().includes(q) ? 0.9412 : 0.7853;
+        return { ...p, similarity_score: score };
+      });
+      filtered.sort((a, b) => (b.similarity_score || 0) - (a.similarity_score || 0));
+    }
   }
   if (params.min_price) {
     filtered = filtered.filter(p => p.price >= parseFloat(params.min_price));

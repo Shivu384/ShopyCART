@@ -47,7 +47,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     openGraph: {
       title: product.product_name,
       description: product.desc,
-      images: [{ url: getMediaUrl(product.image) }],
+      images: [{ url: getMediaUrl(product.image, product.product_name) }],
     },
   };
 }
@@ -72,7 +72,7 @@ export default async function ProductDetailPage({ params }: PageProps) {
         {/* Left: Product Image */}
         <div className="relative aspect-[4/5] bg-white border border-border-dtc overflow-hidden w-full max-w-xl mx-auto">
           <Image
-            src={getMediaUrl(product.image)}
+            src={getMediaUrl(product.image, product.product_name)}
             alt={product.product_name}
             fill
             sizes="(max-width: 768px) 100vw, 50vw"

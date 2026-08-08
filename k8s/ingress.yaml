@@ -1,0 +1,73 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: shopycart-ingress
+  namespace: shopycart
+  annotations:
+    # nginx ingress controller
+    kubernetes.io/ingress.class: "nginx"
+
+    # ── TLS via cert-manager (uncomment in a real cluster) ────────────────────
+    # Install cert-manager: https://cert-manager.io/docs/installation/
+    # Then create a ClusterIssuer with Let's Encrypt and uncomment:
+    # cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    # ─────────────────────────────────────────────────────────────────────────
+
+    # Timeouts for long-running API calls (semantic search, SSE streaming)
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "120"
+    # Increase body size for file uploads
+    nginx.ingress.kubernetes.io/proxy-body-size: "20m"
+
+spec:
+  # ── TLS (uncomment after cert-manager is set up) ──────────────────────────
+  # tls:
+  #   - hosts:
+  #       - shopycart.example.com
+  #     secretName: shopycart-tls
+
+  rules:
+    - host: shopycart.example.com   # Replace with your actual domain or minikube IP
+      http:
+        paths:
+          # Django API, admin, static and media assets → backend service
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8000
+
+          - path: /admin
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8000
+
+          - path: /static
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8000
+
+          - path: /media
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8000
+
+          # Everything else → Next.js frontend
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 3000

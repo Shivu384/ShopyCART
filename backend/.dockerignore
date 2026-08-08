@@ -1,0 +1,44 @@
+# backend/.dockerignore
+# Excludes files that are not needed inside the Docker image.
+# Keeping the build context lean speeds up docker build significantly.
+
+# Python runtime artifacts
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# Environment files (secrets — never bake into image)
+.env
+.env.*
+!.env.example
+
+# Database files (never include local DB in image)
+db.sqlite3
+*.sqlite3
+
+# User-uploaded media (served from a named Docker volume)
+media/
+
+# Test and dev artifacts
+.pytest_cache/
+htmlcov/
+.coverage
+*.log
+
+# IDE / OS artifacts
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Documentation (not needed at runtime)
+docs/
+*.md
+!README.md
+
+# Git
+.git/
+.gitignore

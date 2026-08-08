@@ -15,6 +15,7 @@ export interface ProductResponse {
   price: number;
   desc: string;
   image: string;
+  similarity_score?: number;
 }
 
 export interface PaginatedResponse<T> {
@@ -163,9 +164,13 @@ export const api = {
     get: (id: number): Promise<ProductResponse> => {
       return fetcher(`/api/v1/products/${id}/`, { cache: "no-store" });
     },
+    semanticSearch: (query: string): Promise<ProductResponse[]> => {
+      return fetcher(`/api/v1/products/semantic-search/?q=${encodeURIComponent(query)}`, { cache: "no-store" });
+    },
     categories: (): Promise<Record<string, string[]>> => {
       return fetcher("/api/v1/products/categories/", { cache: "no-store" });
     },
+
   },
   
   // Cart operations (authenticated)
@@ -188,7 +193,16 @@ export const api = {
 
   // Orders
   orders: {
-    list: (): Promise<OrderResponse[]> => fetcher("/api/v1/orders/"),
+    list: async (): Promise<OrderResponse[]> => {
+      const data = await fetcher("/api/v1/orders/", { cache: "no-store" });
+      if (data && Array.isArray(data.results)) {
+        return data.results;
+      }
+      if (Array.isArray(data)) {
+        return data;
+      }
+      return [];
+    },
     get: (id: number): Promise<OrderResponse> => fetcher(`/api/v1/orders/${id}/`),
     create: (data: Omit<OrderResponse, "order_id" | "email" | "oid" | "amountpaid" | "paymentstatus" | "created_at" | "updates">): Promise<OrderResponse> =>
       fetcher("/api/v1/orders/", {

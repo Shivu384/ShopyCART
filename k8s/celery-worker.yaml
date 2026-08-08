@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: celery-worker
+  namespace: shopycart
+  labels:
+    app: celery-worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: celery-worker
+  template:
+    metadata:
+      labels:
+        app: celery-worker
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+
+      containers:
+        - name: celery-worker
+          image: ghcr.io/YOUR_USERNAME/shopycart-backend:latest
+          imagePullPolicy: Always
+          # Override CMD to run Celery worker instead of gunicorn
+          command:
+            - celery
+            - -A
+            - ecommerce
+            - worker
+            - --loglevel=info
+            - --concurrency=2
+            - -Q
+            - celery
+
+          envFrom:
+            - secretRef:
+                name: shopycart-secrets
+
+          env:
+            - name: DEBUG
+              value: "False"
+
+          resources:
+            requests:
+              cpu:    "250m"
+              memory: "512Mi"
+            limits:
+              cpu:    "1000m"
+              memory: "2Gi"     # Higher memory for sentence-transformers embedding tasks
+
+          volumeMounts:
+            - name: hf-cache
+              mountPath: /root/.cache/huggingface
+
+      volumes:
+        - name: hf-cache
+          emptyDir: {}
+# Note: No Service needed — celery workers pull tasks from Redis broker, they don't serve HTTP.

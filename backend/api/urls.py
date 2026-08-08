@@ -36,10 +36,15 @@ urlpatterns = [
     # All router-generated endpoints
     path('', include(router.urls)),
 
+    # ── AI Features ────────────────────────────────────────────────────────
+    path('products/semantic-search/', views.SemanticSearchView.as_view(), name='product-semantic-search'),
+    path('chat/',                     views.ChatView.as_view(),           name='api-chat'),
+
     # ── Authentication ─────────────────────────────────────────────────────
-    path('auth/register/', views.RegisterView.as_view(),        name='api-register'),
-    path('auth/login/',    TokenObtainPairView.as_view(),        name='token-obtain-pair'),
+    path('auth/register/', views.RegisterView.as_view(),              name='api-register'),
+    path('auth/login/',    views.CustomTokenObtainPairView.as_view(), name='token-obtain-pair'),
     path('auth/refresh/',  TokenRefreshView.as_view(),           name='token-refresh'),
     path('auth/logout/',   views.LogoutView.as_view(),           name='api-logout'),
     path('auth/me/',       views.MeView.as_view(),               name='api-me'),
 ]
+

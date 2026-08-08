@@ -416,3 +416,52 @@ def flag_abandoned_orders() -> dict:
     abandoned.update(paymentstatus=Orders.PAYMENT_FAILED)
     logger.info('[BEAT] flag_abandoned_orders: flagged %s orders as FAILED.', count)
     return {'status': 'ok', 'flagged': count}
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Task 7 — Generate Single Product Embedding (CPU local model)
+# ─────────────────────────────────────────────────────────────────────────────
+
+@shared_task(name='ecommerceapp.tasks.generate_single_product_embedding')
+def generate_single_product_embedding(product_id: int) -> dict:
+    """
+    Generate and save a 384-dimensional semantic embedding for a single product.
+
+    Triggered by: post_save signal on the Product model.
+    Async because: downloading/running sentence-transformers is CPU/network heavy
+                   and must not block HTTP threads or admin panel saves.
+    """
+    import hashlib
+    from ecommerceapp.models import Product
+    from ecommerceapp.cache_utils import invalidate_product_cache
+
+    try:
+        product = Product.objects.get(pk=product_id)
+        text = f"{product.product_name} {product.desc}".strip()
+        text_hash = hashlib.md5(text.encode('utf-8'), usedforsecurity=False).hexdigest()
+
+        # Check if already processed
+        if product.content_hash == text_hash and product.embedding is not None:
+            return {'status': 'skipped', 'reason': 'content_unchanged', 'product_id': product_id}
+
+        from sentence_transformers import SentenceTransformer
+        model = SentenceTransformer('all-MiniLM-L6-v2')
+        embedding_vector = model.encode(text).tolist()
+
+        product.embedding = embedding_vector
+        product.content_hash = text_hash
+        product.save()
+
+        # Invalidate the product lists/details cache since product data changed
+        invalidate_product_cache(product_id)
+
+        logger.info("[TASK] Generated vector embedding for product id=%s (%s)", product_id, product.product_name)
+        return {'status': 'success', 'product_id': product_id}
+
+    except Product.DoesNotExist:
+        logger.error("[TASK] Product id=%s not found — skip embedding generation", product_id)
+        return {'status': 'skipped', 'reason': 'product_not_found'}
+    except Exception as exc:
+        logger.error("[TASK] Failed embedding generation for product id=%s: %s", product_id, exc)
+        return {'status': 'error', 'reason': str(exc)}
+

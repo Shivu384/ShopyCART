@@ -9,14 +9,16 @@ Changes from Phase 1:
 """
 from django.shortcuts import get_object_or_404
 from django.contrib.auth.models import User
+from django.conf import settings
 
 from rest_framework import viewsets, generics, mixins, status
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenObtainPairView
 
-from drf_spectacular.utils import extend_schema, OpenApiResponse
+from drf_spectacular.utils import extend_schema, OpenApiResponse, OpenApiParameter
 
 from ecommerceapp.models import Product, Orders, OrderUpdate, Contact, Cart, CartItem
 from ecommerceapp.cache_utils import (
@@ -29,7 +31,7 @@ from ecommerceapp.cache_utils import (
 from .serializers import (
     ProductSerializer, OrderSerializer, ContactSerializer,
     CartSerializer, CartItemSerializer,
-    RegisterSerializer, UserSerializer,
+    RegisterSerializer, UserSerializer, CustomTokenObtainPairSerializer,
 )
 from .permissions import IsAdminOrReadOnly, IsOwner
 from .filters import ProductFilter
@@ -275,6 +277,12 @@ class CartViewSet(viewsets.GenericViewSet):
 # ---------------------------------------------------------------------------
 
 @extend_schema(tags=['Auth'])
+class CustomTokenObtainPairView(TokenObtainPairView):
+    """POST /api/v1/auth/login/ — custom SimpleJWT login accepting email or username."""
+    serializer_class = CustomTokenObtainPairSerializer
+
+
+@extend_schema(tags=['Auth'])
 class RegisterView(generics.CreateAPIView):
     """POST /api/v1/auth/register/ — public user registration."""
     serializer_class   = RegisterSerializer
@@ -323,3 +331,346 @@ class LogoutView(generics.GenericAPIView):
             return Response({'message': 'Logged out successfully.'}, status=status.HTTP_200_OK)
         except Exception:
             return Response({'error': 'Invalid or expired token.'}, status=status.HTTP_400_BAD_REQUEST)
+
+
+# ---------------------------------------------------------------------------
+# AI Features Views — Semantic Search & RAG Chatbot
+# ---------------------------------------------------------------------------
+from rest_framework.views import APIView
+from django.db import connection
+from django.http import StreamingHttpResponse
+from django.core.cache import cache
+from pgvector.django import CosineDistance
+import numpy as np
+import json
+import requests
+import logging
+
+ai_logger = logging.getLogger('ecommerceapp.tasks')
+
+# Module-level model caching
+_embedding_model = None
+
+def get_embedding_model():
+    global _embedding_model
+    if _embedding_model is None:
+        from sentence_transformers import SentenceTransformer
+        _embedding_model = SentenceTransformer('all-MiniLM-L6-v2')
+    return _embedding_model
+
+
+def get_query_embedding(query_text: str) -> list[float]:
+    """Generates a 384-dimensional query vector using local MiniLM model."""
+    model = get_embedding_model()
+    return model.encode(query_text).tolist()
+
+
+def perform_cosine_search(query_vector: list[float], limit: int = 6) -> list:
+    """
+    Search products using pgvector on Postgres, with numpy-based memory fallback on SQLite.
+    """
+    is_postgres = connection.vendor == 'postgresql'
+
+    if is_postgres:
+        return list(
+            Product.objects
+            .filter(embedding__isnull=False)
+            .annotate(similarity=1.0 - CosineDistance('embedding', query_vector))
+            .filter(similarity__gt=0.25)
+            .order_by('-similarity')[:limit]
+        )
+    else:
+        # Local memory fallback for SQLite development
+        products = Product.objects.filter(embedding__isnull=False)
+        scored_products = []
+        
+        a = np.array(query_vector)
+        norm_a = np.linalg.norm(a)
+        
+        for p in products:
+            emb = p.embedding
+            if isinstance(emb, str):
+                try:
+                    emb = json.loads(emb)
+                except:
+                    continue
+            if not emb:
+                continue
+
+            b = np.array(emb)
+            norm_b = np.linalg.norm(b)
+            if norm_a == 0 or norm_b == 0:
+                continue
+                
+            similarity = np.dot(a, b) / (norm_a * norm_b)
+            if similarity > 0.25:
+                p.similarity = similarity
+                scored_products.append((p, similarity))
+
+        scored_products.sort(key=lambda x: x[1], reverse=True)
+        return [p for p, _ in scored_products[:limit]]
+
+
+@extend_schema(tags=['AI Features'])
+class SemanticSearchView(APIView):
+    """
+    GET /api/v1/products/semantic-search/?q=...
+    Public endpoint: computes embedding for query 'q' and returns top products by cosine similarity.
+    Works natively on Postgres (pgvector) and has a CPU-numpy fallback for SQLite.
+    """
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        parameters=[OpenApiParameter(name='q', description='Search query', required=True, type=str)],
+        responses={200: ProductSerializer(many=True)},
+    )
+    def get(self, request):
+        query = request.query_params.get('q', '').strip()
+        if not query:
+            return Response({'error': 'Query parameter q is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            query_vector = get_query_embedding(query)
+            results = perform_cosine_search(query_vector, limit=6)
+            serializer = ProductSerializer(results, many=True, context={'request': request})
+            return Response(serializer.data)
+        except Exception as e:
+            return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+@extend_schema(tags=['AI Features'])
+class ChatView(APIView):
+    """
+    POST /api/v1/chat/
+    RAG support chatbot. Streams response using Server-Sent Events (SSE).
+    Supports session memory stored in Redis and tool-calling for order lookups.
+    """
+    permission_classes = [AllowAny] # let anonymous users start chats; tools require auth check
+
+    @extend_schema(
+        request={'application/json': {
+            'type': 'object',
+            'properties': {
+                'message': {'type': 'string'},
+                'history': {'type': 'array', 'items': {'type': 'object'}},
+            },
+            'required': ['message'],
+        }},
+        responses={200: OpenApiResponse(description='Streaming SSE event response.')},
+    )
+    def post(self, request):
+        data = request.data
+        message = data.get('message', '').strip()
+        history = data.get('history', []) # list of {"role": "user/assistant", "content": "..."}
+
+        if not message:
+            return Response({'error': 'message is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        api_key = getattr(settings, 'GROQ_API_KEY', '')
+        if not api_key:
+            # yield an error stream immediately
+            def error_generator():
+                yield f"data: {json.dumps({'error': 'GROQ_API_KEY is not configured in backend settings.'})}\n\n"
+            return StreamingHttpResponse(error_generator(), content_type='text/event-stream')
+
+        # ── 1. Retrieve RAG Context (FAQ + Product matching) ─────────────────
+        context_chunks = []
+        try:
+            query_vector = get_query_embedding(message)
+            
+            # Fetch Knowledge base FAQs
+            is_postgres = connection.vendor == 'postgresql'
+            if is_postgres:
+                faq_matches = (
+                    KnowledgeChunk.objects
+                    .filter(embedding__isnull=False)
+                    .annotate(similarity=1.0 - CosineDistance('embedding', query_vector))
+                    .filter(similarity__gt=0.3)
+                    .order_by('-similarity')[:3]
+                )
+            else:
+                # SQLite memory fallback for FAQ chunks
+                chunks = KnowledgeChunk.objects.filter(embedding__isnull=False)
+                faq_scored = []
+                a = np.array(query_vector)
+                norm_a = np.linalg.norm(a)
+                for chunk in chunks:
+                    emb = chunk.embedding
+                    if isinstance(emb, str):
+                        try: emb = json.loads(emb)
+                        except: continue
+                    b = np.array(emb)
+                    norm_b = np.linalg.norm(b)
+                    if norm_a == 0 or norm_b == 0: continue
+                    sim = np.dot(a, b) / (norm_a * norm_b)
+                    if sim > 0.3:
+                        faq_scored.append((chunk, sim))
+                faq_scored.sort(key=lambda x: x[1], reverse=True)
+                faq_matches = [c for c, _ in faq_scored[:3]]
+
+            for chunk in faq_matches:
+                title = chunk.metadata.get('title', 'Policy')
+                context_chunks.append(f"[{chunk.source_type}] {title}: {chunk.content}")
+
+            # Fetch matching products context
+            product_matches = perform_cosine_search(query_vector, limit=3)
+            for prod in product_matches:
+                context_chunks.append(
+                    f"[PRODUCT] {prod.product_name} | Category: {prod.category} | "
+                    f"Price: ₹{prod.price} | Desc: {prod.desc}"
+                )
+
+        except Exception as e:
+            ai_logger.error("RAG Context retrieval failure: %s", e)
+
+        context_text = "\n\n".join(context_chunks)
+
+        # ── 2. Construct System Prompt & Tool Schemas ────────────────────────
+        system_prompt = (
+            "You are ShopyCart's helpful, polite AI customer support chatbot.\n"
+            "You can assist customers with search products, store policies, or tracking their orders.\n\n"
+            "Guardrails:\n"
+            "- Answer questions ONLY using the retrieved context below.\n"
+            "- If the context doesn't contain the answer, say: 'I am sorry, I don't have that information. "
+            "Is there anything else I can help you with?' Do NOT hallucinate.\n"
+            "- Keep answers brief and professional.\n\n"
+            f"Retrieved Store Context:\n{context_text}"
+        )
+
+        messages = [{"role": "system", "content": system_prompt}]
+        
+        # Append recent history (limit to last 10 messages for token context window)
+        for h in history[-10:]:
+            messages.append({"role": h.get("role", "user"), "content": h.get("content", "")})
+            
+        messages.append({"role": "user", "content": message})
+
+        # Tool definition schema
+        tools = [
+            {
+                "type": "function",
+                "function": {
+                    "name": "get_order_status",
+                    "description": "Look up the payment and shipping status of an order using its order_id.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "order_id": {
+                                "type": "integer",
+                                "description": "The unique order ID number.",
+                            }
+                        },
+                        "required": ["order_id"],
+                    }
+                }
+            }
+        ]
+
+        def stream_generator():
+            try:
+                # ── 3. Tool Routing Call (Non-Streaming first to check for tool calls) ──
+                groq_url = "https://api.groq.com/openai/v1/chat/completions"
+                headers = {
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                }
+                
+                payload = {
+                    "model": "llama-3.1-8b-instant",
+                    "messages": messages,
+                    "temperature": 0.1,
+                    "max_tokens": 1024,
+                    "tools": tools,
+                    "tool_choice": "auto",
+                }
+
+                init_res = requests.post(groq_url, headers=headers, json=payload, timeout=8)
+                init_data = init_res.json()
+
+                if init_res.status_code != 200:
+                    yield f"data: {json.dumps({'error': init_data.get('error', {}).get('message', 'Groq API error')})}\n\n"
+                    return
+
+                choice = init_data["choices"][0]["message"]
+                tool_calls = choice.get("tool_calls", [])
+
+                if tool_calls:
+                    # Model requested order lookup tool
+                    tool_call = tool_calls[0]
+                    func_name = tool_call["function"]["name"]
+                    func_args = json.loads(tool_call["function"]["value"] if "value" in tool_call["function"] else tool_call["function"]["arguments"])
+
+                    if func_name == "get_order_status":
+                        order_id = func_args.get("order_id")
+                        
+                        # Auth Guard Check
+                        if not request.user.is_authenticated:
+                            # Prompt to sign in
+                            yield f"data: {json.dumps({'text': 'To check your order status, please sign in to your ShopyCart account first.'})}\n\n"
+                            return
+
+                        try:
+                            # Look up order scoped strictly to authenticated user email
+                            order = Orders.objects.prefetch_related('orderupdate_set').get(
+                                order_id=order_id,
+                                email=request.user.email,
+                            )
+                            # Get latest tracking update
+                            updates = order.orderupdate_set.all().order_by('-timestamp')
+                            latest_status = updates[0].update_desc if updates.exists() else "No updates yet"
+                            
+                            tool_result = (
+                                f"Order #{order_id} Details:\n"
+                                f"- Amount: ₹{order.amount}\n"
+                                f"- Payment Status: {order.paymentstatus}\n"
+                                f"- Tracking Status: {latest_status}\n"
+                                f"- Order Created: {order.created_at.strftime('%Y-%m-%d')}"
+                            )
+                        except Orders.DoesNotExist:
+                            tool_result = f"Error: Order #{order_id} was not found or access denied."
+
+                        # Append tool invocation trace to messages
+                        messages.append(choice)
+                        messages.append({
+                            "role": "tool",
+                            "tool_call_id": tool_call["id"],
+                            "name": func_name,
+                            "content": tool_result,
+                        })
+
+                        # Execute streaming completion with tool result added
+                        payload["messages"] = messages
+                        payload["stream"] = True
+                        payload.pop("tools", None)
+                        payload.pop("tool_choice", None)
+
+                        stream_res = requests.post(groq_url, headers=headers, json=payload, stream=True, timeout=12)
+                        for line in stream_res.iter_lines():
+                            if not line: continue
+                            decoded_line = line.decode('utf-8')
+                            if decoded_line.startswith("data: "):
+                                if "[DONE]" in decoded_line: break
+                                try:
+                                    chunk = json.loads(decoded_line[6:])
+                                    token = chunk["choices"][0]["delta"].get("content", "")
+                                    if token:
+                                        yield f"data: {json.dumps({'text': token})}\n\n"
+                                except:
+                                    continue
+                    else:
+                        yield f"data: {json.dumps({'text': 'Unknown function request.'})}\n\n"
+                else:
+                    # No tool call; stream text directly
+                    # To save an extra API request, we just output the non-streamed text we already retrieved
+                    full_text = choice.get("content", "")
+                    if full_text:
+                        # Yield in chunks of characters to mimic streaming behavior instantly
+                        chunk_size = 5
+                        for i in range(0, len(full_text), chunk_size):
+                            yield f"data: {json.dumps({'text': full_text[i:i+chunk_size]})}\n\n"
+
+            except Exception as e:
+                yield f"data: {json.dumps({'error': str(e)})}\n\n"
+
+        return StreamingHttpResponse(stream_generator(), content_type='text/event-stream')
+

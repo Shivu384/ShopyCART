@@ -61,6 +61,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # Request-ID correlation: must be FIRST so all subsequent logs include the ID
+    'ecommerceapp.request_id_middleware.RequestIDMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -122,11 +124,7 @@ CACHES = {
         'LOCATION': REDIS_URL,
         'OPTIONS': {
             'CLIENT_CLASS': 'django_redis.client.DefaultClient',
-            # Upstash uses a self-signed cert; set ssl_cert_reqs=None to skip verification.
-            # Remove this line if connecting to a verified Redis instance.
-            'CONNECTION_POOL_KWARGS': {
-                'ssl_cert_reqs': None,
-            },
+            'CONNECTION_POOL_KWARGS': {},
             # Graceful degradation: if Redis is down, raise exception rather than silently fail.
             'IGNORE_EXCEPTIONS': False,
         },
@@ -134,6 +132,11 @@ CACHES = {
         'TIMEOUT': CACHE_TTL,
     }
 }
+
+# Only configure SSL certificate requirements if using TLS (rediss://)
+if REDIS_URL.startswith('rediss'):
+    CACHES['default']['OPTIONS']['CONNECTION_POOL_KWARGS']['ssl_cert_reqs'] = None
+
 
 # Store Django sessions in Redis (same instance, DB 0)
 SESSION_ENGINE      = 'django.contrib.sessions.backends.cache'
@@ -315,3 +318,96 @@ EMAIL_HOST_PASSWORD = env('EMAIL_HOST_PASSWORD', default='')
 # ---------------------------------------------------------------------------
 PAYTM_MID = env('PAYTM_MID', default='')
 PAYTM_MK  = env('PAYTM_MK',  default='')
+
+# ---------------------------------------------------------------------------
+# Groq AI API Key (RAG Chatbot completions)
+# ---------------------------------------------------------------------------
+GROQ_API_KEY = env('GROQ_API_KEY', default='')
+
+# ---------------------------------------------------------------------------
+# Sentry — error tracking (free tier)
+# Set SENTRY_DSN in .env to enable. Empty string = Sentry disabled.
+# ---------------------------------------------------------------------------
+SENTRY_DSN = env('SENTRY_DSN', default='')
+GIT_COMMIT = env('GIT_COMMIT', default='local')  # Injected by CI/CD
+
+if SENTRY_DSN:
+    import sentry_sdk
+    from sentry_sdk.integrations.django import DjangoIntegration
+    from sentry_sdk.integrations.celery import CeleryIntegration
+    from sentry_sdk.integrations.redis import RedisIntegration
+
+    sentry_sdk.init(
+        dsn=SENTRY_DSN,
+        integrations=[DjangoIntegration(), CeleryIntegration(), RedisIntegration()],
+        # Attach the git SHA as the release so Sentry can link errors to commits
+        release=GIT_COMMIT,
+        # Tag every event with the environment name for easy filtering
+        environment='development' if DEBUG else 'production',
+        # Capture 10% of performance traces in production (adjust as needed)
+        traces_sample_rate=0.1 if not DEBUG else 1.0,
+        # Strip user PII from events (GDPR-friendly)
+        send_default_pii=False,
+    )
+
+# ---------------------------------------------------------------------------
+# Logging — structured JSON with request ID correlation
+# Requires: python-json-logger (pip install python-json-logger)
+# ---------------------------------------------------------------------------
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+
+    'formatters': {
+        # JSON formatter for production — parseable by log aggregation tools
+        'json': {
+            '()': 'pythonjsonlogger.json.JsonFormatter',
+            'format': '%(asctime)s %(levelname)s %(name)s %(message)s',
+        },
+        # Human-readable formatter for local development
+        'verbose': {
+            'format': '{levelname} {asctime} [{name}] {message}',
+            'style': '{',
+        },
+    },
+
+    'filters': {
+        'require_debug_false': {
+            '()': 'django.utils.log.RequireDebugFalse',
+        },
+    },
+
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'json' if not DEBUG else 'verbose',
+        },
+    },
+
+    'loggers': {
+        # Root logger — catches everything
+        '': {
+            'handlers': ['console'],
+            'level': 'INFO',
+        },
+        # Silence noisy Django internals in production
+        'django.db.backends': {
+            'handlers': ['console'],
+            'level': 'DEBUG' if DEBUG else 'WARNING',
+            'propagate': False,
+        },
+        # Our app loggers
+        'ecommerceapp': {
+            'handlers': ['console'],
+            'level': 'DEBUG',
+            'propagate': False,
+        },
+        'api': {
+            'handlers': ['console'],
+            'level': 'DEBUG',
+            'propagate': False,
+        },
+    },
+}
+
+

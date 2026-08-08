@@ -16,9 +16,33 @@ from ecommerceapp.models import (
 )
 
 
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+
+
 # ---------------------------------------------------------------------------
 # Auth serializers
 # ---------------------------------------------------------------------------
+
+class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
+    """Custom SimpleJWT token serializer allowing login with email or username."""
+    username_field = 'username'
+
+    def validate(self, attrs):
+        # Support email field sent from frontend
+        username_or_email = attrs.get('username') or attrs.get('email')
+        if username_or_email:
+            attrs['username'] = username_or_email.lower().strip()
+
+        data = super().validate(attrs)
+        data['user'] = {
+            'id': self.user.id,
+            'username': self.user.username,
+            'email': self.user.email,
+            'first_name': self.user.first_name,
+            'last_name': self.user.last_name,
+        }
+        return data
+
 
 class RegisterSerializer(serializers.Serializer):
     """Public registration — creates an active User with email as username."""
@@ -79,13 +103,22 @@ class ProductSerializer(serializers.ModelSerializer):
     """Full product representation. image returns absolute URL when available."""
 
     image = serializers.ImageField(use_url=True)
+    similarity_score = serializers.SerializerMethodField(required=False)
 
     class Meta:
         model  = Product
         fields = [
             'id', 'product_name', 'category', 'subcategory',
-            'price', 'desc', 'image',
+            'price', 'desc', 'image', 'similarity_score',
         ]
+
+    def get_similarity_score(self, obj):
+        # returns similarity from pgvector annotate or SQLite memory fallback
+        score = getattr(obj, 'similarity', None)
+        if score is not None:
+            return round(float(score), 4)
+        return None
+
 
 
 # ---------------------------------------------------------------------------

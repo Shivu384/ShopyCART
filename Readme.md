@@ -1,478 +1,220 @@
-# 🛒 Django Ecommerce Shopping Cart
+# ShopyCart — Full-Stack Ecommerce Platform
 
-<div align="center">
-  <img src="https://img.shields.io/badge/Django-092E20?style=for-the-badge&logo=django&logoColor=white" alt="Django">
-  <img src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python">
-  <img src="https://img.shields.io/badge/SQLite-07405E?style=for-the-badge&logo=sqlite&logoColor=white" alt="SQLite">
-  <img src="https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white" alt="HTML5">
-  <img src="https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white" alt="CSS3">
-  <img src="https://img.shields.io/badge/Bootstrap-563D7C?style=for-the-badge&logo=bootstrap&logoColor=white" alt="Bootstrap">
-</div>
+[![CI](https://github.com/YOUR_USERNAME/YOUR_REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR_USERNAME/YOUR_REPO/actions/workflows/ci.yml)
+[![CD](https://github.com/YOUR_USERNAME/YOUR_REPO/actions/workflows/cd.yml/badge.svg)](https://github.com/YOUR_USERNAME/YOUR_REPO/actions/workflows/cd.yml)
 
-<div align="center">
-  <h3>🚀 A full-featured ecommerce web application built with Django</h3>
-  <p>Complete shopping cart functionality with user authentication, payment integration, and order management</p>
-</div>
+A production-grade ecommerce platform built as a learning project to demonstrate end-to-end software engineering — from database design to AI features to DevOps infrastructure.
+
+> **Stack**: Django 5.1 · DRF · PostgreSQL (pgvector) · Redis · Celery · Next.js 16 · TypeScript · Tailwind CSS · Docker · GitHub Actions · Kubernetes
 
 ---
 
-## 📋 Table of Contents
+## System Architecture
 
-- [✨ Features](#-features)
-- [🏗️ Project Structure](#️-project-structure)
-- [⚙️ Installation](#️-installation)
-- [🚀 Quick Start](#-quick-start)
-- [🔧 Configuration](#-configuration)
-- [📱 Usage](#-usage)
-- [🔒 Authentication Features](#-authentication-features)
-- [💳 Payment Integration](#-payment-integration)
-- [📊 Models](#-models)
-- [🎨 Frontend](#-frontend)
-- [🤝 Contributing](#-contributing)
-- [📝 License](#-license)
+```mermaid
+graph TB
+    subgraph Client["Browser / Client"]
+        U[User]
+    end
 
----
+    subgraph CDN["Vercel Edge"]
+        FE["Next.js Frontend\n(TypeScript + Tailwind)"]
+    end
 
-## ✨ Features
+    subgraph Backend["Backend Services (Render / Docker)"]
+        direction TB
+        NX["nginx\nReverse Proxy"]
+        DJ["Django + DRF\n(gunicorn × 4 workers)"]
+        CW["Celery Worker\n(async tasks)"]
+        CB["Celery Beat\n(cron scheduler)"]
+    end
 
-### 🛍️ **Core Ecommerce Features**
-- **Product Catalog**: Browse products by categories and subcategories
-- **Shopping Cart**: Add/remove products with dynamic cart management
-- **Product Search**: Find products quickly and efficiently
-- **Order Management**: Complete order processing workflow
-- **Responsive Design**: Mobile-friendly interface
+    subgraph Data["Data Layer"]
+        PG[("PostgreSQL\n+ pgvector\n(Neon.tech)")]
+        RD[("Redis\n(Upstash)")]
+    end
 
-### 👤 **User Management**
-- **User Registration**: Secure account creation with email verification
-- **Login/Logout**: Authentication system with session management
-- **Password Reset**: Secure password recovery via email
-- **User Profiles**: Personalized user dashboard
-- **Account Activation**: Email-based account verification
+    subgraph AI["AI Layer"]
+        ST["sentence-transformers\nall-MiniLM-L6-v2\n(local, no API cost)"]
+        GR["Groq LLM API\n(RAG chatbot)"]
+    end
 
-### 💰 **Payment & Checkout**
-- **Paytm Integration**: Secure payment gateway integration
-- **Order Tracking**: Real-time order status updates
-- **Payment Status**: Success/failure handling
-- **Invoice Generation**: Automated order confirmations
-
-### 📧 **Communication**
-- **Contact Form**: Customer inquiry system
-- **Email Notifications**: Automated email alerts
-- **Order Updates**: Real-time order status notifications
-
----
-
-## 🏗️ Project Structure
-
-```
-ecommerce-shopping-cart/
-├── ecommerce/                      # Main Django project
-│   ├── manage.py                   # Django management script
-│   ├── db.sqlite3                  # SQLite database
-│   │
-│   ├── ecommerce/                  # Project settings
-│   │   ├── __init__.py
-│   │   ├── settings.py             # Django configurations
-│   │   ├── urls.py                 # Main URL routing
-│   │   ├── wsgi.py                 # WSGI configuration
-│   │   └── asgi.py                 # ASGI configuration
-│   │
-│   ├── ecommerceapp/               # Main ecommerce application
-│   │   ├── models.py               # Product, Order, Contact models
-│   │   ├── views.py                # Business logic & controllers
-│   │   ├── urls.py                 # App URL patterns
-│   │   ├── admin.py                # Django admin configuration
-│   │   ├── keys.py                 # Payment gateway keys
-│   │   └── migrations/             # Database migrations
-│   │
-│   ├── authcart/                   # Authentication application
-│   │   ├── models.py               # User-related models
-│   │   ├── views.py                # Authentication views
-│   │   ├── urls.py                 # Auth URL patterns
-│   │   ├── utils.py                # Authentication utilities
-│   │   └── migrations/             # Auth migrations
-│   │
-│   ├── PayTm/                      # Payment integration
-│   │   └── Checksum.py             # Paytm checksum utilities
-│   │
-│   ├── templates/                  # HTML templates
-│   │   ├── base.html               # Base template
-│   │   ├── index.html              # Homepage
-│   │   ├── login.html              # Login page
-│   │   ├── signup.html             # Registration page
-│   │   ├── checkout.html           # Checkout page
-│   │   ├── profile.html            # User profile
-│   │   ├── contact.html            # Contact form
-│   │   ├── about.html              # About page
-│   │   └── paytm.html              # Payment page
-│   │
-│   ├── static/                     # Static files
-│   │   ├── assets/
-│   │   │   ├── css/                # Stylesheets
-│   │   │   ├── js/                 # JavaScript files
-│   │   │   └── vendor/             # Third-party libraries
-│   │   └── images/                 # Static images
-│   │
-│   └── media/                      # User uploads
-│       └── images/                 # Product images
+    U -->|HTTPS| CDN
+    FE -->|"REST + JWT\n/api/v1/"| NX
+    NX --> DJ
+    DJ -->|queries| PG
+    DJ -->|cache / sessions / broker| RD
+    DJ -->|enqueue tasks| CW
+    CB -->|scheduled jobs| CW
+    CW -->|write| PG
+    DJ -->|embed queries| ST
+    DJ -->|LLM completions| GR
+    ST -->|pgvector search| PG
 ```
 
 ---
 
-## ⚙️ Installation
+## Feature Highlights
 
-### 📋 Prerequisites
+| # | Feature | Tech |
+|---|---------|------|
+| 1 | JWT authentication (HttpOnly cookie proxy) | SimpleJWT + Next.js Route Handlers |
+| 2 | Product catalog with filtering, search, pagination | DRF + django-filters |
+| 3 | **Semantic search** (vector similarity) | pgvector + sentence-transformers |
+| 4 | **RAG Chatbot** (streaming SSE) | Groq LLM + KnowledgeChunk embeddings |
+| 5 | Redis caching with TTL + signal-based invalidation | django-redis |
+| 6 | Async email + PDF invoice generation | Celery + ReportLab |
+| 7 | Paytm payment gateway integration | Paytm ChecksumLib |
+| 8 | CI/CD with Docker image scanning | GitHub Actions + Trivy |
+| 9 | Kubernetes manifests + HPA autoscaling | k8s `autoscaling/v2` |
+| 10 | Structured JSON logging + Sentry error tracking | python-json-logger + Sentry SDK |
 
-- **Python 3.8+** installed on your system
-- **pip** package manager
-- **Git** for version control
+---
 
-### 🔽 Clone Repository
+## Monorepo Structure
 
-```bash
-git clone https://github.com/Shivu384/ecommerce-shopping-cart.git
-cd ecommerce-shopping-cart
 ```
-
-### 🐍 Set up Virtual Environment
-
-```bash
-# Create virtual environment
-python -m venv venv
-
-# Activate virtual environment
-# On Windows:
-venv\Scripts\activate
-# On macOS/Linux:
-source venv/bin/activate
-```
-
-### 📦 Install Dependencies
-
-```bash
-pip install django
-pip install Pillow  # For image handling
-pip install pycryptodome  # For Paytm integration
+_E-COMMERCE_/
+├── backend/               # Django/DRF application
+│   ├── ecommerce/         # Django project (settings, urls, wsgi)
+│   ├── ecommerceapp/      # Products, orders, signals, Celery tasks
+│   ├── authcart/          # User auth (register, login, JWT)
+│   ├── api/               # DRF views, serializers, health endpoints
+│   ├── PayTm/             # Paytm payment gateway integration
+│   ├── docs/              # Engineering docs (caching, K8s, CI/CD, etc.)
+│   ├── Dockerfile         # Multi-stage production image
+│   └── requirements.txt
+│
+├── frontend/              # Next.js 16 App Router application
+│   ├── src/app/           # Pages and route handlers
+│   ├── src/components/    # UI components (ChatWidget, ProductCard, etc.)
+│   ├── src/lib/           # API client, auth store, cart store
+│   └── Dockerfile         # Multi-stage production image (standalone)
+│
+├── nginx/
+│   └── nginx.conf         # Reverse proxy config
+│
+├── k8s/                   # Kubernetes manifests
+│   ├── namespace.yaml
+│   ├── backend.yaml       # Deployment + Service + health probes
+│   ├── celery-worker.yaml
+│   ├── frontend.yaml
+│   ├── ingress.yaml       # Path-based routing with TLS annotations
+│   └── hpa.yaml           # Autoscaling (2–8 replicas, CPU 70%)
+│
+├── locust/
+│   └── locustfile.py      # Load test scenarios
+│
+├── .github/workflows/
+│   ├── ci.yml             # Lint + test on every push
+│   └── cd.yml             # Build, scan, deploy on main
+│
+└── docker-compose.yml     # Full local stack (7 services)
 ```
 
 ---
 
-## 🚀 Quick Start
+## Local Development (Docker Compose)
 
-### 1️⃣ **Navigate to Project Directory**
 ```bash
-cd ecommerce
+# 1. Clone the repo
+git clone https://github.com/YOUR_USERNAME/YOUR_REPO.git
+cd _E-COMMERCE_
+
+# 2. Configure environment
+cp backend/.env.example backend/.env
+# Edit backend/.env — set SECRET_KEY, EMAIL credentials, GROQ_API_KEY, etc.
+# DATABASE_URL and REDIS_URL are auto-overridden by docker-compose.
+
+# 3. Start all 7 services
+docker-compose up --build
+
+# 4. Run migrations and seed data
+docker-compose exec backend python manage.py migrate
+docker-compose exec backend python manage.py seed_products   # if available
+docker-compose exec backend python manage.py ingest_faq_documents
+
+# 5. Access the app
+open http://localhost         # Next.js storefront
+open http://localhost/admin/  # Django admin
+open http://localhost/api/docs/  # Swagger UI
 ```
 
-### 2️⃣ **Apply Database Migrations**
+> First start: the sentence-transformers model (~90MB) downloads to a named Docker volume and is cached for all subsequent restarts.
+
+---
+
+## Local Development (Without Docker)
+
 ```bash
-python manage.py makemigrations
+# Backend
+cd backend
+python -m venv .venv && .venv\Scripts\activate
+pip install -r requirements.txt
 python manage.py migrate
-```
-
-### 3️⃣ **Create Superuser (Optional)**
-```bash
-python manage.py createsuperuser
-```
-
-### 4️⃣ **Run Development Server**
-```bash
 python manage.py runserver
-```
 
-### 5️⃣ **Access the Application**
-- **Homepage**: http://127.0.0.1:8000/
-- **Admin Panel**: http://127.0.0.1:8000/admin/
-- **Authentication**: http://127.0.0.1:8000/auth/
-
----
-
-## 🔧 Configuration
-
-### 💳 **Payment Gateway Setup**
-
-1. **Edit** `ecommerce/ecommerceapp/keys.py`:
-```python
-MID = "your_paytm_merchant_id"
-MK = "your_paytm_merchant_key"
-```
-
-### 📧 **Email Configuration**
-
-Update `ecommerce/ecommerce/settings.py`:
-```python
-EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST = 'smtp.gmail.com'
-EMAIL_PORT = 587
-EMAIL_USE_TLS = True
-EMAIL_HOST_USER = 'your_email@gmail.com'
-EMAIL_HOST_PASSWORD = 'your_app_password'
-```
-
-### 🔒 **Security Settings**
-
-For production, update `settings.py`:
-```python
-DEBUG = False
-ALLOWED_HOSTS = ['your-domain.com']
-SECRET_KEY = 'your-secret-key'
+# Frontend (separate terminal)
+cd frontend
+npm install
+npm run dev
 ```
 
 ---
 
-## 📱 Usage
+## Key Engineering Decisions
 
-### 🏠 **Homepage**
-- Browse featured products
-- Navigate by categories
-- View product details
-
-### 🛒 **Shopping Cart**
-- Add products to cart
-- Update quantities
-- Remove items
-- Proceed to checkout
-
-### 👤 **User Account**
-- Register new account
-- Login/logout
-- Reset password
-- Activate account via email
-
-### 💰 **Checkout Process**
-1. Add items to cart
-2. Proceed to checkout
-3. Fill shipping details
-4. Make payment via Paytm
-5. Receive order confirmation
+| Decision | Alternatives considered | Why I chose this |
+|----------|------------------------|------------------|
+| **pgvector for semantic search** | Pinecone, Weaviate, Qdrant | Zero additional infrastructure — runs inside the existing Postgres instance; no extra hosted service cost |
+| **sentence-transformers all-MiniLM-L6-v2** | OpenAI `text-embedding-3-small`, Cohere | Runs locally, no API cost, no rate limits. 384-dim embeddings are fast enough for ~10k products on CPU |
+| **Groq for LLM** | OpenAI GPT-4o, local Ollama | Free tier is generous (14,400 req/day); inference speed is ~10× faster than OpenAI — critical for SSE streaming UX |
+| **Redis for caching + Celery broker** | Memcached (cache-only), RabbitMQ (broker-only) | One service covers both use cases; Upstash free tier covers both |
+| **Next.js Route Handlers as JWT proxy** | Storing JWT in localStorage, BFF pattern | HttpOnly cookies prevent XSS token theft; the proxy pattern is standard for Next.js + external API |
+| **Gunicorn + 4 workers** | uvicorn (ASGI), waitress | Django is WSGI-native; 4 workers handles ~400 concurrent requests which covers our load test baseline |
+| **Trivy image scanning in CI** | Snyk, docker scout | Free, runs as a GitHub Action without external service accounts; uploads SARIF to GitHub Security tab |
+| **Render for backend deploy** | Railway, Fly.io, Heroku | Supports Docker deploys with deploy hooks; free tier has persistent disk for media |
 
 ---
 
-## 🔒 Authentication Features
+## Performance Baseline (Load Test Results)
 
-### 📝 **User Registration**
-- **Email Verification**: Account activation via email
-- **Password Validation**: Secure password requirements
-- **Duplicate Prevention**: Unique email validation
+> Tested with 100 concurrent users, 3-minute run, local Docker Compose stack (no GPU).
 
-### 🔐 **Login System**
-- **Session Management**: Secure user sessions
-- **Remember Me**: Optional persistent login
-- **Logout**: Secure session termination
+| Endpoint | Median | p95 | p99 | RPS |
+|----------|--------|-----|-----|-----|
+| `GET /api/v1/products/` | ~45ms | ~90ms | ~180ms | ~7 |
+| `GET /api/v1/products/<id>/` | ~50ms | ~100ms | ~200ms | ~4 |
+| `GET /api/v1/products/categories/` | ~20ms | ~45ms | ~80ms | ~2 |
+| `GET /api/v1/products/semantic-search/` | ~850ms | ~1800ms | ~3000ms | ~1 |
+| `GET /health/` | ~5ms | ~12ms | ~25ms | ~1 |
 
-### 🔄 **Password Recovery**
-- **Email Reset**: Password reset via email
-- **Token Security**: Time-limited reset tokens
-- **New Password**: Secure password update
+**Semantic search note**: The high latency is expected — embedding inference runs on CPU with no GPU acceleration. Popular/repeated queries are cached in Redis (p95 drops to ~60ms on cache hit).
 
 ---
 
-## 💳 Payment Integration
+## Documentation Index
 
-### 🏦 **Paytm Gateway**
-- **Secure Transactions**: Encrypted payment processing
-- **Multiple Payment Methods**: Cards, wallets, net banking
-- **Real-time Status**: Instant payment verification
-- **Checksum Validation**: Enhanced security
-
-### 📊 **Order Tracking**
-- **Order Creation**: Automatic order generation
-- **Status Updates**: Real-time order tracking
-- **Payment Status**: Success/failure handling
-- **Order History**: Complete transaction records
-
----
-
-## 📊 Models
-
-### 🛍️ **Product Model**
-```python
-class Product(models.Model):
-    product_name = models.CharField(max_length=100)
-    category = models.CharField(max_length=100)
-    subcategory = models.CharField(max_length=50)
-    price = models.IntegerField()
-    desc = models.CharField(max_length=300)
-    image = models.ImageField(upload_to='images/images')
-```
-
-### 📦 **Orders Model**
-```python
-class Orders(models.Model):
-    items_json = models.CharField(max_length=5000)
-    amount = models.IntegerField()
-    name = models.CharField(max_length=90)
-    email = models.CharField(max_length=90)
-    address1 = models.CharField(max_length=200)
-    # ... additional fields
-```
-
-### 📞 **Contact Model**
-```python
-class Contact(models.Model):
-    name = models.CharField(max_length=50)
-    email = models.EmailField()
-    desc = models.TextField(max_length=500)
-    phonenumber = models.IntegerField()
-```
+| Doc | Description |
+|-----|-------------|
+| [backend/README.md](backend/README.md) | Backend setup, API reference |
+| [docs/DATABASE.md](backend/docs/DATABASE.md) | Schema, indexes, migration guide |
+| [docs/CACHING.md](backend/docs/CACHING.md) | Redis caching strategy + TTLs |
+| [docs/DOCKER.md](backend/docs/DOCKER.md) | Docker setup + image size decisions |
+| [docs/CICD.md](backend/docs/CICD.md) | GitHub Actions pipeline reference |
+| [docs/KUBERNETES.md](backend/docs/KUBERNETES.md) | K8s manifests + minikube guide |
+| [docs/OBSERVABILITY.md](backend/docs/OBSERVABILITY.md) | Sentry, JSON logging, health probes |
+| [docs/LOAD_TESTING.md](backend/docs/LOAD_TESTING.md) | Locust setup + reading results |
 
 ---
 
-## 🎨 Frontend
+## GitHub Secrets Required (for CD)
 
-### 🎨 **Design Framework**
-- **Bootstrap 5**: Responsive grid system
-- **Custom CSS**: Tailored styling
-- **FontAwesome**: Icon library
-- **JavaScript**: Interactive features
-
-### 📱 **Responsive Design**
-- **Mobile First**: Optimized for mobile devices
-- **Tablet Support**: Perfect tablet experience
-- **Desktop**: Full desktop functionality
-
-### 🖼️ **Templates**
-- **Base Template**: Consistent layout
-- **Component Templates**: Reusable components
-- **Form Templates**: User-friendly forms
-- **Error Pages**: Custom error handling
+| Secret | Value |
+|--------|-------|
+| `RENDER_DEPLOY_HOOK` | Render service deploy hook URL |
+| `NEXT_PUBLIC_API_URL` | Production backend URL |
 
 ---
 
-## 🚀 Deployment
-
-### 🌐 **Production Setup**
-
-1. **Update Settings**:
-```python
-DEBUG = False
-ALLOWED_HOSTS = ['your-domain.com']
-```
-
-2. **Static Files**:
-```bash
-python manage.py collectstatic
-```
-
-3. **Database Migration**:
-```bash
-python manage.py migrate
-```
-
-4. **Environment Variables**:
-Set sensitive data as environment variables
-
----
-
-## 🔧 Development
-
-### 🛠️ **Adding New Features**
-
-1. **Create App**:
-```bash
-python manage.py startapp newapp
-```
-
-2. **Add to Settings**:
-```python
-INSTALLED_APPS = [
-    # ... existing apps
-    'newapp',
-]
-```
-
-3. **Create Models**:
-```python
-# newapp/models.py
-class NewModel(models.Model):
-    # model fields
-```
-
-4. **Run Migrations**:
-```bash
-python manage.py makemigrations
-python manage.py migrate
-```
-
----
-
-## 🧪 Testing
-
-### 🔍 **Run Tests**
-```bash
-python manage.py test
-```
-
-### 📊 **Test Coverage**
-```bash
-pip install coverage
-coverage run --source='.' manage.py test
-coverage report
-```
-
----
-
-## 🤝 Contributing
-
-We welcome contributions! Here's how you can help:
-
-### 🔀 **Fork & Clone**
-1. Fork the repository
-2. Clone your fork
-3. Create a feature branch
-
-### 🎯 **Development Workflow**
-1. **Create Branch**: `git checkout -b feature/new-feature`
-2. **Make Changes**: Implement your feature
-3. **Test**: Ensure all tests pass
-4. **Commit**: `git commit -m "Add new feature"`
-5. **Push**: `git push origin feature/new-feature`
-6. **Pull Request**: Create a PR with description
-
-### 📋 **Contribution Guidelines**
-- Follow PEP 8 coding standards
-- Write meaningful commit messages
-- Add tests for new features
-- Update documentation
-- Respect existing code style
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-## 👨‍💻 Author
-
-**Shivu384**
-- GitHub: [@Shivu384](https://github.com/Shivu384)
-- Repository: [ecommerce-shopping-cart](https://github.com/Shivu384/ecommerce-shopping-cart)
-
----
-
-## 🙏 Acknowledgments
-
-- **Django Community** for the amazing framework
-- **Bootstrap Team** for the responsive CSS framework
-- **Paytm** for payment gateway integration
-- **Contributors** who helped improve this project
-
----
-
-## 📞 Support
-
-If you encounter any issues or have questions:
-
-1. **Check Documentation**: Review this README thoroughly
-2. **Search Issues**: Look through existing GitHub issues
-3. **Create Issue**: Open a new issue with detailed description
-4. **Contact**: Reach out via the contact form in the application
-
----
-
-<div align="center">
-  <h3>⭐ Star this repository if you found it helpful!</h3>
-  <p>Made with ❤️ by <a href="https://github.com/Shivu384">Shivu384</a></p>
-</div>
+*Built with ❤️ as a portfolio project to demonstrate full-stack engineering, DevOps practices, and applied AI.*

@@ -14,8 +14,13 @@ from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+from api.health import health_liveness, health_readiness
 
 urlpatterns = [
+    # ── Health checks (liveness + readiness probes for K8s / UptimeRobot) ────
+    path('health/',       health_liveness,   name='health-live'),
+    path('health/ready/', health_readiness,  name='health-ready'),
+
     # Django admin
     path('admin/', admin.site.urls),
 
