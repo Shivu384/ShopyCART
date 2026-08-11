@@ -14,8 +14,8 @@ async function getFeaturedProducts(): Promise<ProductResponse[]> {
     if (res && res.results && res.results.length > 0) {
       return res.results;
     }
-  } catch (err) {
-    console.warn("Failed to fetch featured products from backend. Using mock fallback.", err);
+  } catch {
+    // Backend offline: silently use mock products fallback
   }
   return MOCK_PRODUCTS.slice(0, 4);
 }
