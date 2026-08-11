@@ -5,15 +5,7 @@ import { Search } from "lucide-react";
 import Link from "next/link";
 import { FilterSidebar } from "./FilterSidebar";
 
-// Mock database to fallback if backend has zero records
-const MOCK_CATALOG: ProductResponse[] = [
-  { id: 1, product_name: "Noise Cancelling Headphones", category: "Electronics", subcategory: "Audio", price: 24900, desc: "", image: "" },
-  { id: 2, product_name: "Canvas Backpack", category: "Fashion", subcategory: "Bags", price: 4500, desc: "", image: "" },
-  { id: 3, product_name: "Mechanical Keyboard", category: "Electronics", subcategory: "Keyboards", price: 8900, desc: "", image: "" },
-  { id: 4, product_name: "Organic Cotton Hoodie", category: "Fashion", subcategory: "Clothing", price: 3200, desc: "", image: "" },
-  { id: 5, product_name: "Studio Reference Monitor Speakers", category: "Electronics", subcategory: "Audio", price: 34900, desc: "", image: "" },
-  { id: 6, product_name: "Waterproof Travel Duffle Bag", category: "Fashion", subcategory: "Bags", price: 6200, desc: "", image: "" },
-];
+import { MOCK_PRODUCTS } from "@/lib/mock-data";
 
 interface ProductsPageProps {
   searchParams: Promise<{
@@ -55,7 +47,7 @@ async function fetchFilteredProducts(params: any): Promise<ProductResponse[]> {
 
 
   // Fallback in-memory catalog filtering
-  let filtered = [...MOCK_CATALOG];
+  let filtered = [...MOCK_PRODUCTS];
   if (params.category) {
     filtered = filtered.filter(p => p.category.toLowerCase() === params.category.toLowerCase());
   }

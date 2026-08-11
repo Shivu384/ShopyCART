@@ -10,11 +10,12 @@ import { useAuth } from "@/lib/auth-context";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import Link from "next/link";
-import { LogIn, Sparkles } from "lucide-react";
+import { LogIn, Sparkles, KeyRound, CheckCircle2 } from "lucide-react";
+import { DEMO_CREDENTIALS } from "@/lib/mock-data";
 
 const loginSchema = z.object({
-  email:    z.string().email("Please provide a valid email address"),
-  password: z.string().min(8, "Password must be at least 8 characters"),
+  email: z.string().email("Please provide a valid email address"),
+  password: z.string().min(6, "Password must be at least 6 characters"),
 });
 
 type LoginFormValues = z.infer<typeof loginSchema>;
@@ -36,9 +37,14 @@ function LoginForm() {
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
+    defaultValues: {
+      email: DEMO_CREDENTIALS.email,
+      password: DEMO_CREDENTIALS.password,
+    },
   });
 
   const onSubmit = async (values: LoginFormValues) => {
@@ -48,7 +54,22 @@ function LoginForm() {
       await login(values.email, values.password);
       router.push(redirectUrl);
     } catch (err: any) {
-      setFormError(err.message || "Invalid credentials. Please verify your email and password.");
+      setFormError(err.message || "Invalid credentials. Please use the 1-Click Demo Login.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleQuickDemoLogin = async () => {
+    setValue("email", DEMO_CREDENTIALS.email);
+    setValue("password", DEMO_CREDENTIALS.password);
+    setIsSubmitting(true);
+    setFormError(null);
+    try {
+      await login(DEMO_CREDENTIALS.email, DEMO_CREDENTIALS.password);
+      router.push(redirectUrl);
+    } catch (err: any) {
+      setFormError(err.message || "Demo login failed");
     } finally {
       setIsSubmitting(false);
     }
@@ -99,6 +120,41 @@ function LoginForm() {
             </p>
           </div>
 
+          {/* 1-Click Demo Credentials Quick Action Box */}
+          <div className="bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>Demo Access</span>
+              </span>
+              <span className="text-[10px] bg-emerald-200/80 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200 px-2 py-0.5 font-bold uppercase tracking-widest">
+                Zero Setup
+              </span>
+            </div>
+            
+            <div className="text-[11px] text-emerald-900/90 dark:text-emerald-200/90 font-mono space-y-1 bg-white/70 dark:bg-black/20 p-2.5 border border-emerald-100 dark:border-emerald-900/40">
+              <div className="flex justify-between">
+                <span className="font-sans text-muted-dtc dark:text-neutral-400 font-medium">Email:</span>
+                <span className="font-semibold">{DEMO_CREDENTIALS.email}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="font-sans text-muted-dtc dark:text-neutral-400 font-medium">Password:</span>
+                <span className="font-semibold">{DEMO_CREDENTIALS.password}</span>
+              </div>
+            </div>
+
+            <Button
+              type="button"
+              variant="primary"
+              onClick={handleQuickDemoLogin}
+              isLoading={isSubmitting}
+              className="w-full flex items-center justify-center gap-2 py-2.5 text-xs bg-emerald-700 hover:bg-emerald-800 text-white"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>1-Click Demo Login</span>
+            </Button>
+          </div>
+
           {formError && (
             <div className="bg-red-50 dark:bg-red-950/40 border-l-2 border-red-500 p-3 text-xs text-red-700 dark:text-red-300 font-medium">
               {formError}
@@ -123,12 +179,12 @@ function LoginForm() {
             
             <Button
               type="submit"
-              variant="primary"
+              variant="secondary"
               className="w-full flex items-center justify-center gap-2 py-3 mt-2"
               isLoading={isSubmitting}
             >
               <LogIn className="w-4 h-4" />
-              <span>Sign In</span>
+              <span>Sign In with Custom Email</span>
             </Button>
           </form>
 

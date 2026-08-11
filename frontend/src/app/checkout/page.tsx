@@ -1,34 +1,39 @@
 "use client";
 
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { ArrowLeft, ArrowRight, ShoppingBag, ShieldCheck, CreditCard } from "lucide-react";
+import { ArrowLeft, ArrowRight, ShoppingBag, ShieldCheck, CreditCard, CheckCircle, PackageCheck } from "lucide-react";
 import { useCartStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth-context";
 import { formatPrice } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import Link from "next/link";
+import { DEMO_USER } from "@/lib/mock-data";
 
 const shippingSchema = z.object({
-  name:     z.string().min(2, "Please share your full name for delivery"),
-  email:    z.string().email("Please provide a valid email address"),
+  name: z.string().min(2, "Please share your full name for delivery"),
+  email: z.string().email("Please provide a valid email address"),
   address1: z.string().min(5, "Please enter your street address"),
   address2: z.string().optional(),
-  city:     z.string().min(2, "City is required"),
-  state:    z.string().min(2, "State is required"),
+  city: z.string().min(2, "City is required"),
+  state: z.string().min(2, "State is required"),
   zip_code: z.string().min(5, "Postal / ZIP code is required"),
-  phone:    z.string().min(10, "Please enter a valid 10-digit phone number"),
+  phone: z.string().min(10, "Please enter a valid 10-digit phone number"),
 });
 
 type ShippingFormValues = z.infer<typeof shippingSchema>;
 
 export default function CheckoutPage() {
-  const { items, getTotal } = useCartStore();
+  const router = useRouter();
+  const { items, getTotal, clearCart } = useCartStore();
   const { user } = useAuth();
   const [step, setStep] = useState<"shipping" | "review" | "payment">("shipping");
+  const [isSimulatingPayment, setIsSimulatingPayment] = useState(false);
+  const [confirmedOrderId, setConfirmedOrderId] = useState<string | null>(null);
   const formRef = React.useRef<HTMLFormElement>(null);
 
   const {
@@ -39,32 +44,46 @@ export default function CheckoutPage() {
   } = useForm<ShippingFormValues>({
     resolver: zodResolver(shippingSchema),
     defaultValues: {
-      name:  user ? `${user.first_name} ${user.last_name}`.trim() || user.username : "",
-      email: user ? user.email : "",
-      address1: "",
-      address2: "",
-      city: "",
-      state: "",
-      zip_code: "",
-      phone: "",
+      name: user ? `${user.first_name} ${user.last_name}`.trim() || user.username : "Alex Morgan",
+      email: user ? user.email : DEMO_USER.email,
+      address1: "742 Evergreen Terrace",
+      address2: "Suite 4B",
+      city: "Springfield",
+      state: "Oregon",
+      zip_code: "97477",
+      phone: "+1 555-0199",
     },
   });
 
-  if (items.length === 0) {
-    return (
-      <div className="max-w-md mx-auto py-24 px-4 text-center font-sans-dtc text-foreground">
-        <ShoppingBag className="w-12 h-12 text-neutral-300 dark:text-neutral-600 mx-auto mb-4 stroke-1" />
-        <h2 className="text-sm font-bold uppercase tracking-wider">Your cart is empty</h2>
-        <p className="text-xs text-muted-dtc dark:text-neutral-400 mt-1">Discover curated items to fill your cart before checkout.</p>
-        <Link href="/products" className="inline-block mt-6">
-          <Button variant="primary" size="md">Explore Catalog</Button>
-        </Link>
-      </div>
-    );
-  }
-
   const onShippingSubmit = () => {
     setStep("review");
+  };
+
+  const handleDemoInstantCheckout = async () => {
+    setIsSimulatingPayment(true);
+    const orderId = `ORD-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    try {
+      // Post order to proxy endpoint
+      await fetch("/api/v1/orders/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...getValues(),
+          amt: getTotal(),
+          itemsJson: items.map((i) => ({ name: i.product.product_name, qty: i.quantity, price: i.product.price })),
+        }),
+      });
+    } catch {
+      // ignore
+    }
+
+    // Simulate payment processing delay
+    setTimeout(async () => {
+      await clearCart(false);
+      setIsSimulatingPayment(false);
+      setConfirmedOrderId(orderId);
+    }, 1200);
   };
 
   const handlePaytmSubmit = (e: React.FormEvent) => {
@@ -79,8 +98,8 @@ export default function CheckoutPage() {
 
   const itemsJsonString = JSON.stringify(
     items.map((item) => ({
-      name:  item.product.product_name,
-      qty:   item.quantity,
+      name: item.product.product_name,
+      qty: item.quantity,
       price: item.product.price,
     }))
   );
@@ -90,6 +109,72 @@ export default function CheckoutPage() {
     if (step === "review") return 2;
     return 3;
   };
+
+  // Order Confirmed State
+  if (confirmedOrderId) {
+    return (
+      <div className="max-w-xl mx-auto py-20 px-4 text-center font-sans-dtc text-foreground transition-colors">
+        <div className="bg-white dark:bg-[#16221C] border border-emerald-300 dark:border-emerald-800/80 p-8 sm:p-12 shadow-lg space-y-6">
+          <div className="w-16 h-16 bg-emerald-100 dark:bg-emerald-950/60 rounded-full flex items-center justify-center mx-auto text-emerald-600 dark:text-emerald-400">
+            <PackageCheck className="w-9 h-9 stroke-2" />
+          </div>
+
+          <div className="space-y-2">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
+              Payment & Order Verified
+            </span>
+            <h1 className="font-serif-dtc font-extrabold text-3xl sm:text-4xl">
+              Thank You For Your Order!
+            </h1>
+            <p className="text-xs text-muted-dtc dark:text-neutral-400 max-w-md mx-auto">
+              Your simulated transaction was processed successfully. Order ID: <span className="font-mono font-bold text-foreground">{confirmedOrderId}</span>
+            </p>
+          </div>
+
+          <div className="bg-warm-sand dark:bg-[#0F1713] p-4 border border-border-dtc dark:border-neutral-800 text-xs text-left space-y-2">
+            <div className="flex justify-between">
+              <span className="text-muted-dtc dark:text-neutral-400">Recipient:</span>
+              <span className="font-bold">{shippingValues.name}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-dtc dark:text-neutral-400">Destination:</span>
+              <span className="font-bold">{shippingValues.city}, {shippingValues.state}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-dtc dark:text-neutral-400">Estimated Delivery:</span>
+              <span className="font-bold text-emerald-600 dark:text-emerald-400">2–3 Business Days (Express)</span>
+            </div>
+          </div>
+
+          <div className="pt-4 flex flex-col sm:flex-row gap-3 justify-center">
+            <Link href="/account" className="w-full sm:w-auto">
+              <Button variant="primary" className="w-full py-3">
+                View in Account Dashboard
+              </Button>
+            </Link>
+            <Link href="/products" className="w-full sm:w-auto">
+              <Button variant="secondary" className="w-full py-3">
+                Continue Shopping
+              </Button>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (items.length === 0) {
+    return (
+      <div className="max-w-md mx-auto py-24 px-4 text-center font-sans-dtc text-foreground">
+        <ShoppingBag className="w-12 h-12 text-neutral-300 dark:text-neutral-600 mx-auto mb-4 stroke-1" />
+        <h2 className="text-sm font-bold uppercase tracking-wider">Your cart is empty</h2>
+        <p className="text-xs text-muted-dtc dark:text-neutral-400 mt-1">Discover curated items to fill your cart before checkout.</p>
+        <Link href="/products" className="inline-block mt-6">
+          <Button variant="primary" size="md">Explore Catalog</Button>
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 font-sans-dtc text-foreground transition-colors">
@@ -245,13 +330,40 @@ export default function CheckoutPage() {
             <div className="bg-white dark:bg-[#16221C] border border-border-dtc dark:border-neutral-800 p-6 text-center space-y-6">
               <CreditCard className="w-12 h-12 text-accent-dtc dark:text-emerald-400 mx-auto stroke-1" />
               <div>
-                <h3 className="text-sm font-bold uppercase tracking-wider">Paytm Payment Gateway</h3>
+                <h3 className="text-sm font-bold uppercase tracking-wider">Select Payment Method</h3>
                 <p className="text-xs text-muted-dtc dark:text-neutral-400 mt-1 max-w-sm mx-auto leading-relaxed">
-                  Clicking pay will securely redirect your browser to the Paytm processing sandbox. Do not refresh or exit.
+                  Choose 1-Click Instant Demo Checkout for zero-friction evaluation, or Paytm Gateway for live backend testing.
                 </p>
               </div>
 
-              {/* Hidden Form targeting Django checkout handler */}
+              <div className="space-y-4 max-w-md mx-auto">
+                {/* 1-Click Demo Checkout Option */}
+                <div className="bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 p-4 text-left space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                      <CheckCircle className="w-4 h-4" />
+                      <span>Instant Demo Checkout</span>
+                    </span>
+                    <span className="text-[9px] bg-emerald-200 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200 px-2 py-0.5 font-bold uppercase tracking-widest">
+                      Recommended
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-emerald-900/80 dark:text-emerald-200/80 leading-relaxed">
+                    Instantly places your simulated order, records tracking details, and updates your account dashboard without requiring third-party payment gateways.
+                  </p>
+                  <Button
+                    onClick={handleDemoInstantCheckout}
+                    isLoading={isSimulatingPayment}
+                    variant="primary"
+                    className="w-full py-3 bg-emerald-700 hover:bg-emerald-800 text-white flex items-center justify-center gap-2"
+                  >
+                    <span>Complete Order ({formatPrice(getTotal())})</span>
+                    <ShieldCheck className="w-4 h-4" />
+                  </Button>
+                </div>
+              </div>
+
+              {/* Hidden Form targeting Django checkout handler if live */}
               <form
                 ref={formRef}
                 action={`${backendUrl}/checkout/`}
@@ -259,15 +371,15 @@ export default function CheckoutPage() {
                 onSubmit={handlePaytmSubmit}
                 className="hidden"
               >
-                <input type="hidden" name="name"      value={shippingValues.name} />
-                <input type="hidden" name="email"     value={shippingValues.email} />
-                <input type="hidden" name="phone"     value={shippingValues.phone} />
-                <input type="hidden" name="address1"  value={shippingValues.address1} />
-                <input type="hidden" name="address2"  value={shippingValues.address2 || ""} />
-                <input type="hidden" name="city"      value={shippingValues.city} />
-                <input type="hidden" name="state"     value={shippingValues.state} />
-                <input type="hidden" name="zip_code"  value={shippingValues.zip_code} />
-                <input type="hidden" name="amt"       value={getTotal()} />
+                <input type="hidden" name="name" value={shippingValues.name} />
+                <input type="hidden" name="email" value={shippingValues.email} />
+                <input type="hidden" name="phone" value={shippingValues.phone} />
+                <input type="hidden" name="address1" value={shippingValues.address1} />
+                <input type="hidden" name="address2" value={shippingValues.address2 || ""} />
+                <input type="hidden" name="city" value={shippingValues.city} />
+                <input type="hidden" name="state" value={shippingValues.state} />
+                <input type="hidden" name="zip_code" value={shippingValues.zip_code} />
+                <input type="hidden" name="amt" value={getTotal()} />
                 <input type="hidden" name="itemsJson" value={itemsJsonString} />
               </form>
 
@@ -279,14 +391,12 @@ export default function CheckoutPage() {
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>Back to Review</span>
                 </button>
-                <Button
+                <button
                   onClick={handlePaytmSubmit}
-                  variant="secondary"
-                  className="flex items-center gap-2 px-8 py-3.5"
+                  className="text-[11px] uppercase tracking-wider font-semibold text-muted-dtc hover:text-foreground cursor-pointer underline"
                 >
-                  <span>Pay {formatPrice(getTotal())} via Paytm</span>
-                  <ShieldCheck className="w-4 h-4" />
-                </Button>
+                  Pay via Live Paytm Gateway
+                </button>
               </div>
             </div>
           )}

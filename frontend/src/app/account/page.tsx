@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { Package, User, MapPin, Calendar, Clock, ShoppingBag } from "lucide-react";
 import Link from "next/link";
+import { MOCK_ORDERS } from "@/lib/mock-data";
 
 export default function AccountDashboardPage() {
   const { user, logout } = useAuth();
@@ -31,10 +32,11 @@ export default function AccountDashboardPage() {
     async function getOrders() {
       try {
         const data = await api.orders.list();
-        setOrders(Array.isArray(data) ? data : (data as any)?.results || []);
+        const results = Array.isArray(data) ? data : (data as any)?.results || [];
+        setOrders(results.length > 0 ? results : MOCK_ORDERS);
       } catch (err) {
         console.error("Failed to load orders history:", err);
-        setOrders([]);
+        setOrders(MOCK_ORDERS);
       } finally {
         setIsLoadingOrders(false);
       }

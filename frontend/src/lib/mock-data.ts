@@ -1,0 +1,211 @@
+import { ProductResponse, OrderResponse, UserProfileResponse, CartResponse } from "./api";
+
+export const DEMO_USER: UserProfileResponse = {
+  id: 1,
+  username: "alex_morgan",
+  email: "demo@shopycart.com",
+  first_name: "Alex",
+  last_name: "Morgan",
+  date_joined: "2026-01-15T10:00:00Z",
+};
+
+export const DEMO_CREDENTIALS = {
+  email: "demo@shopycart.com",
+  password: "Password123!",
+};
+
+export const MOCK_CATEGORIES: Record<string, string[]> = {
+  Electronics: ["Audio", "Keyboards", "Accessories"],
+  Fashion: ["Bags", "Clothing", "Watches"],
+  "Home & Living": ["Kitchen", "Lighting"],
+};
+
+export const MOCK_PRODUCTS: ProductResponse[] = [
+  {
+    id: 1,
+    product_name: "Premium Noise Cancelling Headphones",
+    category: "Electronics",
+    subcategory: "Audio",
+    price: 24900,
+    desc: "Experience pure studio audio with adaptive hybrid noise cancellation, 40-hour battery life, and plush memory foam ear cushions designed for all-day comfort.",
+    image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?q=80&w=800",
+  },
+  {
+    id: 2,
+    product_name: "Minimalist Durable Canvas Backpack",
+    category: "Fashion",
+    subcategory: "Bags",
+    price: 4500,
+    desc: "Crafted from weather-resistant 1000D Cordura canvas with a dedicated 16-inch padded laptop compartment, waterproof zippers, and ergonomic shoulder straps.",
+    image: "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?q=80&w=800",
+  },
+  {
+    id: 3,
+    product_name: "Compact Mechanical Keyboard",
+    category: "Electronics",
+    subcategory: "Keyboards",
+    price: 8900,
+    desc: "Tactile hot-swappable mechanical switches with factory pre-lubed stabilizers, south-facing RGB illumination, and double-shot PBT keycaps for a supreme typing experience.",
+    image: "https://images.unsplash.com/photo-1587829741301-dc798b83add3?q=80&w=800",
+  },
+  {
+    id: 4,
+    product_name: "Relaxed Fit Organic Cotton Hoodie",
+    category: "Fashion",
+    subcategory: "Clothing",
+    price: 3200,
+    desc: "Spun from 100% sustainable heavy-weight organic French terry cotton loops. Tailored in a modern relaxed drape with ribbed cuffs and a structured double-layer hood.",
+    image: "https://images.unsplash.com/photo-1556905055-8f358a7a47b2?q=80&w=800",
+  },
+  {
+    id: 5,
+    product_name: "Studio Reference Monitor Speakers",
+    category: "Electronics",
+    subcategory: "Audio",
+    price: 34900,
+    desc: "Ultra-flat acoustic frequency response with bi-amplified class-D drivers and woven composite woofers engineered for audio mastering and pristine sound staging.",
+    image: "https://images.unsplash.com/photo-1545454675-3531b543be5d?q=80&w=800",
+  },
+  {
+    id: 6,
+    product_name: "Waterproof Travel Duffle Bag",
+    category: "Fashion",
+    subcategory: "Bags",
+    price: 6200,
+    desc: "Expandable 45L duffle engineered with high-density ballistic nylon, a dedicated ventilated shoe compartment, and TSA-approved lockable compartments.",
+    image: "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?q=80&w=800",
+  },
+  {
+    id: 7,
+    product_name: "Ergonomic Wireless Optical Mouse",
+    category: "Electronics",
+    subcategory: "Accessories",
+    price: 4900,
+    desc: "Scientifically sculpted 57-degree vertical grip that alleviates wrist strain. Features hyper-fast electromagnetic scrolling and dual 2.4GHz + Bluetooth connectivity.",
+    image: "https://images.unsplash.com/photo-1615663245857-ac93bb7c39e7?q=80&w=800",
+  },
+  {
+    id: 8,
+    product_name: "Classic Minimalist Chronograph Watch",
+    category: "Fashion",
+    subcategory: "Watches",
+    price: 18500,
+    desc: "Scratch-resistant sapphire crystal casing with genuine full-grain Italian leather strap and precision Japanese quartz movement water-resistant up to 50 meters.",
+    image: "https://images.unsplash.com/photo-1524805444758-089113d48a6d?q=80&w=800",
+  },
+  {
+    id: 9,
+    product_name: "Ceramic Artisanal Coffee Dripper",
+    category: "Home & Living",
+    subcategory: "Kitchen",
+    price: 2800,
+    desc: "Handcrafted matte ceramic pour-over dripper designed with spiral internal ribs for optimal extraction and clarity of single-origin coffee beans.",
+    image: "https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?q=80&w=800",
+  },
+  {
+    id: 10,
+    product_name: "Smart Ambient LED Desk Lamp",
+    category: "Home & Living",
+    subcategory: "Lighting",
+    price: 5400,
+    desc: "Dimmable architectural desk lamp with touch-capacitive control, customizable color temperature (2700K - 6500K), and integrated fast wireless charging base.",
+    image: "https://images.unsplash.com/photo-1507473885765-e6ed057f782c?q=80&w=800",
+  },
+];
+
+export const MOCK_ORDERS: OrderResponse[] = [
+  {
+    order_id: 1001,
+    oid: "ORD-2026-9812",
+    amount: 24900,
+    amountpaid: "24900.00",
+    paymentstatus: "PAID",
+    created_at: "2026-02-10T14:32:00Z",
+    name: "Alex Morgan",
+    email: "demo@shopycart.com",
+    address1: "742 Evergreen Terrace",
+    address2: "Suite 4B",
+    city: "Springfield",
+    state: "Oregon",
+    zip_code: "97477",
+    phone: "+1 555-0199",
+    items_json: [
+      {
+        id: 1,
+        name: "Premium Noise Cancelling Headphones",
+        qty: 1,
+        price: 24900,
+      },
+    ],
+    updates: [
+      {
+        update_id: 1,
+        update_desc: "Order confirmed and payment verified via Paytm Gateway.",
+        delivered: false,
+        timestamp: "2026-02-10T14:35:00Z",
+      },
+      {
+        update_id: 2,
+        update_desc: "Package sorted at regional fulfillment hub.",
+        delivered: false,
+        timestamp: "2026-02-11T09:15:00Z",
+      },
+      {
+        update_id: 3,
+        update_desc: "Out for delivery with courier partner.",
+        delivered: false,
+        timestamp: "2026-02-11T13:40:00Z",
+      },
+      {
+        update_id: 4,
+        update_desc: "Delivered to recipient at front doorstep. Signed by Alex Morgan.",
+        delivered: true,
+        timestamp: "2026-02-11T16:20:00Z",
+      },
+    ],
+  },
+  {
+    order_id: 1002,
+    oid: "ORD-2026-9884",
+    amount: 13400,
+    amountpaid: "13400.00",
+    paymentstatus: "PAID",
+    created_at: "2026-02-12T18:10:00Z",
+    name: "Alex Morgan",
+    email: "demo@shopycart.com",
+    address1: "742 Evergreen Terrace",
+    address2: "Suite 4B",
+    city: "Springfield",
+    state: "Oregon",
+    zip_code: "97477",
+    phone: "+1 555-0199",
+    items_json: [
+      {
+        id: 3,
+        name: "Compact Mechanical Keyboard",
+        qty: 1,
+        price: 8900,
+      },
+      {
+        id: 2,
+        name: "Minimalist Durable Canvas Backpack",
+        qty: 1,
+        price: 4500,
+      },
+    ],
+    updates: [
+      {
+        update_id: 1,
+        update_desc: "Order placed successfully. Awaiting dispatch.",
+        delivered: false,
+        timestamp: "2026-02-12T18:12:00Z",
+      },
+      {
+        update_id: 2,
+        update_desc: "Items packaged in eco-friendly protective carton and dispatched via Express Air.",
+        delivered: false,
+        timestamp: "2026-02-13T08:30:00Z",
+      },
+    ],
+  },
+];

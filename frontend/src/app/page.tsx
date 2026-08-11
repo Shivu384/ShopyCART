@@ -6,44 +6,7 @@ import { api, ProductResponse } from "@/lib/api";
 import { ProductCard } from "@/components/product/ProductCard";
 import { Button } from "@/components/ui/Button";
 
-const MOCK_PRODUCTS: ProductResponse[] = [
-  {
-    id: 1,
-    product_name: "Premium Noise Cancelling Headphones",
-    category: "Electronics",
-    subcategory: "Audio",
-    price: 24900,
-    desc: "Experience pure audio with advanced active noise cancellation and high-fidelity sound.",
-    image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?q=80&w=800",
-  },
-  {
-    id: 2,
-    product_name: "Minimalist Durable Canvas Backpack",
-    category: "Fashion",
-    subcategory: "Bags",
-    price: 4500,
-    desc: "Crafted from weather-resistant materials with modern compartments for daily commutes.",
-    image: "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?q=80&w=800",
-  },
-  {
-    id: 3,
-    product_name: "Compact Mechanical Keyboard",
-    category: "Electronics",
-    subcategory: "Keyboards",
-    price: 8900,
-    desc: "Tactile mechanical switches with pre-lubed stabilizers and keycaps for smooth typing.",
-    image: "https://images.unsplash.com/photo-1587829741301-dc798b83add3?q=80&w=800",
-  },
-  {
-    id: 4,
-    product_name: "Relaxed Fit Organic Cotton Hoodie",
-    category: "Fashion",
-    subcategory: "Clothing",
-    price: 3200,
-    desc: "Spun from 100% sustainable organic cotton loops for ultimate comfort.",
-    image: "https://images.unsplash.com/photo-1556905055-8f358a7a47b2?q=80&w=800",
-  },
-];
+import { MOCK_PRODUCTS } from "@/lib/mock-data";
 
 async function getFeaturedProducts(): Promise<ProductResponse[]> {
   try {
@@ -54,7 +17,7 @@ async function getFeaturedProducts(): Promise<ProductResponse[]> {
   } catch (err) {
     console.warn("Failed to fetch featured products from backend. Using mock fallback.", err);
   }
-  return MOCK_PRODUCTS;
+  return MOCK_PRODUCTS.slice(0, 4);
 }
 
 export default async function HomePage() {

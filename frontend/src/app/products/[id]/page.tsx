@@ -7,15 +7,7 @@ import Image from "next/image";
 import { ShieldCheck, Truck, RotateCcw } from "lucide-react";
 import { ProductDetailClient } from "./ProductDetailClient";
 
-// Mock database to fallback if backend has zero records
-const MOCK_CATALOG: ProductResponse[] = [
-  { id: 1, product_name: "Noise Cancelling Headphones", category: "Electronics", subcategory: "Audio", price: 24900, desc: "Experience pure audio with advanced active noise cancellation and high-fidelity sound. Features comfortable memory foam ear cups and a durable metal headband.", image: "" },
-  { id: 2, product_name: "Canvas Backpack", category: "Fashion", subcategory: "Bags", price: 4500, desc: "Crafted from weather-resistant materials with modern compartments for daily commutes. Features dedicated padded laptop compartment.", image: "" },
-  { id: 3, product_name: "Mechanical Keyboard", category: "Electronics", subcategory: "Keyboards", price: 8900, desc: "Tactile mechanical switches with pre-lubed stabilizers and keycaps for smooth typing.", image: "" },
-  { id: 4, product_name: "Organic Cotton Hoodie", category: "Fashion", subcategory: "Clothing", price: 3200, desc: "Spun from 100% sustainable organic cotton loops for ultimate comfort.", image: "" },
-  { id: 5, product_name: "Studio Reference Monitor Speakers", category: "Electronics", subcategory: "Audio", price: 34900, desc: "Flat frequency response studio monitors for audio engineers and music producers.", image: "" },
-  { id: 6, product_name: "Waterproof Travel Duffle Bag", category: "Fashion", subcategory: "Bags", price: 6200, desc: "Expandable waterproof travel bag with separate shoe compartment.", image: "" },
-];
+import { MOCK_PRODUCTS } from "@/lib/mock-data";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -30,7 +22,7 @@ async function getProduct(id: number): Promise<ProductResponse | null> {
   }
 
   // Fallback
-  return MOCK_CATALOG.find(p => p.id === id) || null;
+  return MOCK_PRODUCTS.find(p => p.id === id) || null;
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
