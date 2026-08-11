@@ -1,9 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // Standalone output copies only the minimum needed files into .next/standalone.
-  // This reduces the production Docker image size significantly (~150MB vs ~500MB).
-  output: "standalone",
+  // Only use standalone output when explicitly building inside Docker
+  ...(process.env.DOCKER_BUILD === "1" ? { output: "standalone" } : {}),
   images: {
     dangerouslyAllowLocalIP: true,
     remotePatterns: [
