@@ -217,4 +217,4 @@ npm run dev
 
 ---
 
-*Built with ❤️ as a portfolio project to demonstrate full-stack engineering, DevOps practices, and applied AI.*
+
